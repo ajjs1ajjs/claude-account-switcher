@@ -270,7 +270,7 @@ func launch(exe string) error { return start(exe) }
 // holds the instance port without answering hello.
 func askToQuitOld() {
 	title, _ := windows.UTF16PtrFromString(appName())
-	text, _ := windows.UTF16PtrFromString(tr("An older Claude Account Switcher is still running. Choose Quit in its tray menu, then start this one again.", "旧版 Claude 账号切换器仍在运行。请在它的托盘菜单中选择“Quit”，然后重新启动此版本。"))
+	text, _ := windows.UTF16PtrFromString(tr("An older Claude Switch is still running. Choose Quit in its tray menu, then start this one again.", "旧版 Claude 切换仍在运行。请在它的托盘菜单中选择“Quit”，然后重新启动此版本。"))
 	windows.MessageBox(0, text, title, windows.MB_OK|windows.MB_ICONINFORMATION)
 }
 
@@ -317,7 +317,10 @@ func setAutostart(on bool) error {
 	defer a.Close()
 	if !on {
 		_ = a.DeleteValue(runValue)
-		return k.DeleteValue(runValue)
+		if err := k.DeleteValue(runValue); err != nil && !errors.Is(err, registry.ErrNotExist) {
+			return err
+		}
+		return nil
 	}
 	exe, err := os.Executable()
 	if err != nil {

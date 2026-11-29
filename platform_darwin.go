@@ -81,6 +81,11 @@ func launchAgentPath() string {
 	return filepath.Join(home, "Library", "LaunchAgents", "io.github.ajjs1ajjs.claude-switch.plist")
 }
 
+func legacyLaunchAgentPath() string {
+	home, _ := os.UserHomeDir()
+	return filepath.Join(home, "Library", "LaunchAgents", "io.github.snlperstripes.claude-account-switcher.plist")
+}
+
 func autostartEnabled() bool {
 	_, err := os.Stat(launchAgentPath())
 	return err == nil
@@ -88,7 +93,11 @@ func autostartEnabled() bool {
 
 func setAutostart(on bool) error {
 	if !on {
-		return os.Remove(launchAgentPath())
+		_ = os.Remove(legacyLaunchAgentPath())
+		if err := os.Remove(launchAgentPath()); err != nil && !errors.Is(err, os.ErrNotExist) {
+			return err
+		}
+		return nil
 	}
 	exe, err := os.Executable()
 	if err != nil {
@@ -107,7 +116,11 @@ func setAutostart(on bool) error {
 	if err := os.MkdirAll(filepath.Dir(launchAgentPath()), 0o755); err != nil {
 		return err
 	}
-	return os.WriteFile(launchAgentPath(), []byte(plist), 0o644)
+	if err := os.WriteFile(launchAgentPath(), []byte(plist), 0o644); err != nil {
+		return err
+	}
+	_ = os.Remove(legacyLaunchAgentPath())
+	return nil
 }
 
 func relaunchOutsideDesktop(string) bool { return false }

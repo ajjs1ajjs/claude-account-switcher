@@ -112,6 +112,14 @@ func TestFetchRelease(t *testing.T) {
 	if err != nil || string(got) != string(bin) {
 		t.Fatalf("fetchRelease = %q, %v", got, err)
 	}
+	sha = hex.EncodeToString(sum[:]) + "\t" + releaseAsset() + "\n"
+	if got, err := fetchRelease(context.Background(), "9.9.9"); err != nil || string(got) != string(bin) {
+		t.Fatalf("fetchRelease with tab-separated sha256 = %q, %v", got, err)
+	}
+	sha = "abcd\n"
+	if _, err := fetchRelease(context.Background(), "9.9.9"); err == nil {
+		t.Fatal("accepted a malformed short checksum")
+	}
 	sha = strings.Repeat("0", 64) + "  " + releaseAsset() + "\n"
 	if _, err := fetchRelease(context.Background(), "9.9.9"); err == nil {
 		t.Fatal("accepted a download that does not match its checksum")
@@ -174,5 +182,45 @@ func TestCheckUpdateNow(t *testing.T) {
 	snap := s.snapshot()
 	if snap.Update != "99.0.0" || snap.Status != "" {
 		t.Fatalf("unexpected snapshot after update found: update=%q status=%q", snap.Update, snap.Status)
+	}
+
+	// Manual check still surfaces an update when automatic checks are disabled.
+	s.st.NoUpdateCheck = true
+	s.manualUpdate = ""
+	s.checkUpdateNow(context.Background())
+	if snap := s.snapshot(); snap.Update != "99.0.0" {
+		t.Fatalf("manual update with NoUpdateCheck=true got %q, want 99.0.0", snap.Update)
+	}
+
+	// Once up to date again, manualUpdate clears.
+	tag = "v" + version
+	s.checkUpdateNow(context.Background())
+	if snap := s.snapshot(); snap.Update != "" {
+		t.Fatalf("expected empty update after up-to-date manual check, got %q", snap.Update)
+	}
+
+	// checkUpdateNow is ignored while an update is already installing.
+	s.updating.Store(true)
+	callsBefore := calls
+	s.checkUpdateNow(context.Background())
+	s.updating.Store(false)
+	if calls != callsBefore {
+		t.Fatalf("checkUpdateNow ran while updating (%d -> %d)", callsBefore, calls)
+	}
+}
+
+func TestClearStatusLaterDoesNotClobberNewerStatus(t *testing.T) {
+	s := newSwitcher(t.TempDir())
+	s.setStatus("old message")
+	s.clearStatusLater(20*time.Millisecond, "old message")
+	s.setStatus("newer message")
+	time.Sleep(60 * time.Millisecond)
+	if got := s.snapshot().Status; got != "newer message" {
+		t.Fatalf("status = %q, want newer message", got)
+	}
+	s.clearStatusLater(20*time.Millisecond, "newer message")
+	time.Sleep(60 * time.Millisecond)
+	if got := s.snapshot().Status; got != "" {
+		t.Fatalf("status = %q, want empty", got)
 	}
 }

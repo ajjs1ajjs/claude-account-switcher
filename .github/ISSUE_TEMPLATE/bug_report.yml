@@ -46,13 +46,13 @@ body:
     id: switcher-version
     attributes:
       label: Switcher version
-      description: The first line of `switcher.log` names it.
-      placeholder: "0.1.2"
+      description: The first line of `switcher.log` names it (or run `-version`).
+      placeholder: "0.5.0"
     validations:
       required: true
   - type: textarea
     id: log
     attributes:
       label: Log excerpt
-      description: From `switcher.log` in the data folder (**Open data folder** in the tray menu). The last 30 lines around the problem are usually enough.
+      description: From `%USERPROFILE%\.claude-account-switcher\switcher.log` (Windows) or `~/.claude-account-switcher/switcher.log` (macOS). The last 30 lines around the problem are usually enough.
       render: text

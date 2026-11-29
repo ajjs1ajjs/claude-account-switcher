@@ -15,7 +15,6 @@ import (
 	"runtime"
 	"strconv"
 	"strings"
-	"sync/atomic"
 	"time"
 )
 
@@ -35,7 +34,7 @@ func latestRelease(ctx context.Context) (string, error) {
 		return "", err
 	}
 	req.Header.Set("Accept", "application/vnd.github+json")
-	req.Header.Set("User-Agent", "claude-account-switcher/"+version)
+	req.Header.Set("User-Agent", "claude-switch/"+version)
 	res, err := client.Do(req)
 	if err != nil {
 		return "", err
@@ -47,7 +46,7 @@ func latestRelease(ctx context.Context) (string, error) {
 	var body struct {
 		Tag string `json:"tag_name"`
 	}
-	if err := json.NewDecoder(res.Body).Decode(&body); err != nil {
+	if err := json.NewDecoder(io.LimitReader(res.Body, 1<<20)).Decode(&body); err != nil {
 		return "", err
 	}
 	v := strings.TrimPrefix(body.Tag, "v")
@@ -97,38 +96,55 @@ func (s *switcher) checkUpdate(ctx context.Context) {
 	}
 }
 
-var checkingUpdate atomic.Bool
-
 // checkUpdateNow asks GitHub immediately when the user clicks "Check for updates".
 func (s *switcher) checkUpdateNow(ctx context.Context) {
-	if !checkingUpdate.CompareAndSwap(false, true) {
+	if s.updating.Load() || !s.checkingUpdate.CompareAndSwap(false, true) {
 		return
 	}
-	defer checkingUpdate.Store(false)
+	defer func() {
+		s.checkingUpdate.Store(false)
+		s.onChange()
+	}()
+	if _, hasDeadline := ctx.Deadline(); !hasDeadline {
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithTimeout(ctx, 20*time.Second)
+		defer cancel()
+	}
 	s.setStatus(tr("Checking for updates…", "正在检查更新…"))
 	v, err := s.fetchUpdateVersion(ctx, true)
 	if err != nil {
-		s.setStatus(tr("Update check failed: ", "检查更新失败：") + err.Error())
-		s.clearStatusLater(6 * time.Second)
+		msg := tr("Update check failed: ", "检查更新失败：") + err.Error()
+		s.setStatus(msg)
+		s.clearStatusLater(6*time.Second, msg)
 		return
 	}
 	if newerVersion(v, version) {
+		s.mu.Lock()
+		s.manualUpdate = v
+		s.mu.Unlock()
 		s.setStatus("")
 		return
 	}
-	s.setStatus(fmt.Sprintf(tr("Up to date (v%s)", "已是最新版本 (v%s)"), version))
-	s.clearStatusLater(5 * time.Second)
+	s.mu.Lock()
+	s.manualUpdate = ""
+	s.mu.Unlock()
+	msg := fmt.Sprintf(tr("Up to date (v%s)", "已是最新版本 (v%s)"), version)
+	s.setStatus(msg)
+	s.clearStatusLater(5*time.Second, msg)
 }
 
-func (s *switcher) clearStatusLater(d time.Duration) {
+func (s *switcher) clearStatusLater(d time.Duration, expected string) {
 	time.AfterFunc(d, func() {
 		s.mu.Lock()
-		// Clear only transient check status, not an active download/switch message.
-		if s.status != "" && !updating.Load() {
+		// Clear only the exact transient message, never a newer status or active operation.
+		cleared := s.status == expected && !s.updating.Load() && !s.busy.Load()
+		if cleared {
 			s.status = ""
 		}
 		s.mu.Unlock()
-		s.onChange()
+		if cleared {
+			s.onChange()
+		}
 	})
 }
 
@@ -161,7 +177,6 @@ func (s *switcher) fetchUpdateVersion(ctx context.Context, force bool) (string, 
 var (
 	releasesURL = repoURL + "/releases"
 	downloader  = &http.Client{Timeout: 5 * time.Minute}
-	updating    atomic.Bool
 )
 
 // releaseAsset is the name of this platform's file in a release.
@@ -180,10 +195,13 @@ func releaseAsset() string {
 // downloads itself carries no mark of the web, so SmartScreen and Gatekeeper
 // stay quiet. When that does not work, the download page opens instead.
 func (s *switcher) installUpdate(ctx context.Context, v string) {
-	if !updating.CompareAndSwap(false, true) {
+	if !s.updating.CompareAndSwap(false, true) {
 		return
 	}
-	defer updating.Store(false)
+	defer func() {
+		s.updating.Store(false)
+		s.onChange()
+	}()
 	s.setStatus(fmt.Sprintf(tr("Downloading version %s…", "正在下载版本 %s…"), v))
 	err := func() error {
 		exe, err := os.Executable()
@@ -207,7 +225,9 @@ func (s *switcher) installUpdate(ctx context.Context, v string) {
 		return nil
 	}()
 	if err != nil {
-		s.setStatus(tr("Update failed: ", "更新失败：") + err.Error())
+		msg := tr("Update failed: ", "更新失败：") + err.Error()
+		s.setStatus(msg)
+		s.clearStatusLater(10*time.Second, msg)
 		shellOpen(releasesURL + "/latest")
 		return
 	}
@@ -230,9 +250,9 @@ func fetchRelease(ctx context.Context, v string) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	want, _, _ := strings.Cut(strings.TrimSpace(string(sum)), " ")
+	fields := strings.Fields(string(sum))
 	got := sha256.Sum256(bin)
-	if !strings.EqualFold(want, hex.EncodeToString(got[:])) {
+	if len(fields) == 0 || len(fields[0]) != 64 || !strings.EqualFold(fields[0], hex.EncodeToString(got[:])) {
 		return nil, errors.New(tr("the download does not match its checksum", "下载的文件与校验值不符"))
 	}
 	return bin, nil
@@ -243,7 +263,7 @@ func download(ctx context.Context, url string, limit int64) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	req.Header.Set("User-Agent", "claude-account-switcher/"+version)
+	req.Header.Set("User-Agent", "claude-switch/"+version)
 	res, err := downloader.Do(req)
 	if err != nil {
 		return nil, err

@@ -105,14 +105,17 @@ const (
 )
 
 type switcher struct {
-	dir      string
-	mu       sync.Mutex
-	st       State
-	active   string
-	busy     atomic.Bool
-	status   string
-	addingAt time.Time
-	onChange func()
+	dir            string
+	mu             sync.Mutex
+	st             State
+	active         string
+	busy           atomic.Bool
+	checkingUpdate atomic.Bool
+	updating       atomic.Bool
+	manualUpdate   string
+	status         string
+	addingAt       time.Time
+	onChange       func()
 	// After a 429, an account is not asked again before its backoff ends.
 	backoff map[string]time.Time
 	strikes map[string]int
@@ -252,12 +255,9 @@ func (s *switcher) check(ctx context.Context) (string, func() error) {
 		var limited *rateLimited
 		if errors.As(err, &limited) {
 			s.strikes[j.uuid]++
-			wait := limited.after
-			if wait <= 0 {
-				wait = min(activeEvery<<(s.strikes[j.uuid]-1), maxBackoff)
-			}
+			wait := rateLimitBackoff(s.strikes[j.uuid], limited.after)
 			s.backoff[j.uuid] = time.Now().Add(wait)
-			log.Printf("usage %s: rate limited, next try in %s", j.uuid[:8], wait)
+			log.Printf("usage %s: rate limited, next try in %s", shortID(j.uuid), wait)
 		} else if err == nil {
 			delete(s.strikes, j.uuid)
 		}
@@ -371,6 +371,18 @@ func (s *switcher) spendable(a *Account, now time.Time) bool {
 	return !u.WeeklyReset.IsZero() && left > 0 && left <= expiringWithin && u.Weekly <= expiringMaxWeekly
 }
 
+func shortID(id string) string {
+	return id[:min(len(id), 8)]
+}
+
+func rateLimitBackoff(strikes int, serverWait time.Duration) time.Duration {
+	if serverWait > 0 {
+		return min(serverWait, maxBackoff)
+	}
+	shift := max(0, min(strikes-1, 4))
+	return min(activeEvery<<shift, maxBackoff)
+}
+
 // drain waits until any running switch or import finishes and holds the busy
 // lock so no new operation begins before the process exits.
 func (s *switcher) drain() {
@@ -396,7 +408,9 @@ func (s *switcher) run(what string, f func() error) {
 	}
 	s.mu.Unlock()
 	s.onChange()
-	s.refresh(context.Background())
+	ctx, cancel := context.WithTimeout(context.Background(), 45*time.Second)
+	defer cancel()
+	s.refresh(ctx)
 }
 
 // restart closes the app, runs change on its files and starts it again. If
@@ -598,14 +612,16 @@ func (s *switcher) setThreshold(t float64) {
 
 // snapshot is a copy of what the menu shows.
 type snapshot struct {
-	Accounts    []Account
-	Active      string
-	AutoSwitch  bool
-	SpendWeekly bool
-	Threshold   float64
-	Status      string
-	Note        string
-	Busy        bool
+	Accounts       []Account
+	Active         string
+	AutoSwitch     bool
+	SpendWeekly    bool
+	Threshold      float64
+	Status         string
+	Note           string
+	Busy           bool
+	Updating       bool
+	CheckingUpdate bool
 	// Update is a version newer than this one, empty while there is none.
 	Update string
 }
@@ -613,10 +629,22 @@ type snapshot struct {
 func (s *switcher) snapshot() snapshot {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	snap := snapshot{Active: s.active, AutoSwitch: s.st.AutoSwitch, SpendWeekly: s.st.SpendWeekly, Threshold: s.st.Threshold,
-		Status: s.status, Note: s.autoNote(time.Now()), Busy: s.busy.Load()}
+	snap := snapshot{
+		Active:         s.active,
+		AutoSwitch:     s.st.AutoSwitch,
+		SpendWeekly:    s.st.SpendWeekly,
+		Threshold:      s.st.Threshold,
+		Status:         s.status,
+		Note:           s.autoNote(time.Now()),
+		Busy:           s.busy.Load(),
+		Updating:       s.updating.Load(),
+		CheckingUpdate: s.checkingUpdate.Load(),
+	}
 	if !s.st.NoUpdateCheck && s.st.UpdateRepo == repoURL && newerVersion(s.st.LatestVersion, version) {
 		snap.Update = s.st.LatestVersion
+	}
+	if newerVersion(s.manualUpdate, version) && (snap.Update == "" || newerVersion(s.manualUpdate, snap.Update)) {
+		snap.Update = s.manualUpdate
 	}
 	for _, a := range s.st.Accounts {
 		snap.Accounts = append(snap.Accounts, *a)

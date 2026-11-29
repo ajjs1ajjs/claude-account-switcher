@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 360" width="960" height="360" role="img" aria-label="Claude Account Switcher: switch the Claude desktop app between accounts. No email code, your chats come along.">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 360" width="960" height="360" role="img" aria-label="Claude Switch: switch the Claude desktop app between accounts. No email code, your chats come along.">
   <style>
     text { font-family: "Segoe UI Variable Text", "Segoe UI", -apple-system, BlinkMacSystemFont, "Helvetica Neue", Arial, sans-serif; }
     .title { font-size: 36px; font-weight: 600; fill: #ECEEF0; letter-spacing: -0.3px; }
@@ -11,21 +11,23 @@
 
   <rect width="960" height="360" rx="20" fill="#0E1012"/>
 
-  <!-- The mark: the tray ring, filled with the 5-hour usage of the active account. -->
-  <g transform="translate(112 128)">
-    <circle r="46" fill="none" stroke="#2C3136" stroke-width="16"/>
-    <circle r="46" fill="none" stroke="#34C759" stroke-width="16" stroke-linecap="butt"
+  <!-- The mark: rounded badge with usage ring and dual-bar switch mark. -->
+  <g transform="translate(112 124)">
+    <rect x="-56" y="-56" width="112" height="112" rx="24" fill="#1A1B22" stroke="#323544" stroke-width="3.5"/>
+    <circle r="36.5" fill="none" stroke="#3C3F4E" stroke-width="14"/>
+    <circle r="36.5" fill="none" stroke="#34C759" stroke-width="14" stroke-linecap="butt"
             pathLength="100" stroke-dasharray="42 100" transform="rotate(-90)"/>
-    <circle r="15" fill="#34C759"/>
+    <rect x="-17" y="-12" width="26.5" height="8" rx="4" fill="#F5F5F7"/>
+    <rect x="-9.5" y="4" width="26.5" height="8" rx="4" fill="#D97757"/>
   </g>
 
-  <text class="title" x="64" y="236">Claude Account Switcher</text>
+  <text class="title" x="64" y="236">Claude Switch</text>
   <text class="lead" x="64" y="274">Switch the Claude desktop app between accounts.</text>
   <text class="lead" x="64" y="300">No email code. Your chats come along.</text>
 
-  <!-- Illustration of the tray menu. Names are placeholders. -->
-  <g transform="translate(528 44)">
-    <rect width="376" height="272" rx="10" fill="#1A1D20" stroke="#2A2F34"/>
+  <!-- Illustration of the minimal tray menu. Names are placeholders. -->
+  <g transform="translate(528 52)">
+    <rect width="376" height="256" rx="10" fill="#1A1D20" stroke="#2A2F34"/>
 
     <text class="check" x="18" y="38">✓</text>
     <text class="item" x="40" y="38">Personal (Pro)</text>
@@ -36,16 +38,13 @@
 
     <line x1="12" y1="88" x2="364" y2="88" stroke="#2A2F34"/>
 
-    <text class="check" x="18" y="116">✓</text>
-    <text class="item" x="40" y="116">Auto-switch when nearly full</text>
-    <text class="item" x="40" y="146">Auto-switch at</text>
-    <text class="dim" x="358" y="146" text-anchor="end">96%  ›</text>
-    <text class="item" x="40" y="176">Add account…</text>
-    <text class="item" x="40" y="206">Import chats from all accounts</text>
+    <text class="item" x="40" y="118">Add account…</text>
 
-    <line x1="12" y1="224" x2="364" y2="224" stroke="#2A2F34"/>
+    <line x1="12" y1="136" x2="364" y2="136" stroke="#2A2F34"/>
 
-    <text class="check" x="18" y="252">✓</text>
-    <text class="item" x="40" y="252">Start at login</text>
+    <text class="check" x="18" y="166">✓</text>
+    <text class="item" x="40" y="166">Start at login</text>
+    <text class="item" x="40" y="198">Check for updates</text>
+    <text class="item" x="40" y="230">Quit</text>
   </g>
 </svg>

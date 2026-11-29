@@ -3,6 +3,9 @@ package main
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
+	"log"
+	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
@@ -519,5 +522,99 @@ func TestPickAccessToken(t *testing.T) {
 	}
 	if _, err := pickAccessToken(plain, "acc-c", now); !errors.Is(err, errSignedOut) {
 		t.Fatalf("acc-c err = %v, want errSignedOut", err)
+	}
+}
+
+func TestRateLimitBackoffAndShortID(t *testing.T) {
+	if got := shortID("abc"); got != "abc" {
+		t.Fatalf("shortID(abc) = %q, want abc", got)
+	}
+	if got := shortID("0123456789abcdef"); got != "01234567" {
+		t.Fatalf("shortID long = %q, want 01234567", got)
+	}
+	if got := rateLimitBackoff(1, 0); got != activeEvery {
+		t.Fatalf("strike 1 = %s, want %s", got, activeEvery)
+	}
+	if got := rateLimitBackoff(2, 0); got != 2*activeEvery {
+		t.Fatalf("strike 2 = %s, want %s", got, 2*activeEvery)
+	}
+	if got := rateLimitBackoff(100, 0); got != maxBackoff {
+		t.Fatalf("strike 100 = %s, want %s", got, maxBackoff)
+	}
+	if got := rateLimitBackoff(1, 2*time.Hour); got != maxBackoff {
+		t.Fatalf("clamped server wait = %s, want %s", got, maxBackoff)
+	}
+	if got := rateLimitBackoff(1, 45*time.Second); got != 45*time.Second {
+		t.Fatalf("server wait = %s, want 45s", got)
+	}
+}
+
+func TestParseRetryAfter(t *testing.T) {
+	now := time.Date(2026, 11, 29, 12, 0, 0, 0, time.UTC)
+	if got := parseRetryAfter("", now); got != 0 {
+		t.Fatalf("empty = %s, want 0", got)
+	}
+	if got := parseRetryAfter("30", now); got != 30*time.Second {
+		t.Fatalf("30 = %s, want 30s", got)
+	}
+	if got := parseRetryAfter("-5", now); got != 0 {
+		t.Fatalf("-5 = %s, want 0", got)
+	}
+	if got := parseRetryAfter("999999", now); got != maxBackoff {
+		t.Fatalf("999999 = %s, want %s", got, maxBackoff)
+	}
+	future := now.Add(90 * time.Second).Format(http.TimeFormat)
+	if got := parseRetryAfter(future, now); got != 90*time.Second {
+		t.Fatalf("future date = %s, want 90s", got)
+	}
+	past := now.Add(-time.Minute).Format(http.TimeFormat)
+	if got := parseRetryAfter(past, now); got != 0 {
+		t.Fatalf("past date = %s, want 0", got)
+	}
+	if got := parseRetryAfter("not-a-date", now); got != 0 {
+		t.Fatalf("invalid = %s, want 0", got)
+	}
+}
+
+func TestPruneBackupsKeepsNewest(t *testing.T) {
+	root := t.TempDir()
+	for i := range keepBackups + 3 {
+		dir := filepath.Join(root, fmt.Sprintf("20261129-0000%02d", i))
+		if err := os.MkdirAll(dir, 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	pruneBackups(root)
+	entries, err := os.ReadDir(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(entries) != keepBackups {
+		t.Fatalf("kept %d backups, want %d", len(entries), keepBackups)
+	}
+	if entries[0].Name() != "20261129-000003" {
+		t.Fatalf("oldest kept = %q, want 20261129-000003", entries[0].Name())
+	}
+}
+
+func TestSetupLogRotatesOverOneMegabyte(t *testing.T) {
+	oldOut := log.Writer()
+	t.Cleanup(func() { log.SetOutput(oldOut) })
+
+	path := filepath.Join(t.TempDir(), "switcher.log")
+	if err := os.WriteFile(path, make([]byte, (1<<20)+100), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	closeLog := setupLog(path, false)
+	log.Print("after rotate")
+	log.SetOutput(oldOut)
+	closeLog()
+
+	info, err := os.Stat(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if info.Size() >= 1<<20 {
+		t.Fatalf("log size = %d after rotation, expected < 1 MB", info.Size())
 	}
 }

@@ -11,12 +11,13 @@ import (
 	"log"
 	"os"
 	"path/filepath"
+	"runtime/debug"
 	"time"
 
 	"fyne.io/systray"
 )
 
-var version = "0.4.0"
+var version = "0.5.0"
 
 func main() {
 	// The dialog processes started by askInDialogProcess.
@@ -27,7 +28,12 @@ func main() {
 		os.Exit(runThresholdDialog())
 	}
 	status := flag.Bool("status", false, "print accounts and usage, then exit")
+	showVersion := flag.Bool("version", false, "print version and exit")
 	flag.Parse()
+	if *showVersion {
+		fmt.Println(version)
+		return
+	}
 
 	// The home folder, because the Store app redirects AppData for everything
 	// it starts but leaves the home folder alone.
@@ -39,7 +45,8 @@ func main() {
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		log.Fatal(err)
 	}
-	setupLog(filepath.Join(dir, "switcher.log"), *status)
+	closeLog := setupLog(filepath.Join(dir, "switcher.log"), *status)
+	defer closeLog()
 	s := newSwitcher(dir)
 	language = chooseLanguage(s.st.Language, systemLanguages())
 
@@ -61,7 +68,7 @@ func main() {
 	defer removeInstanceSecret(dir)
 	go removeReplaced()
 
-	log.Printf("claude-account-switcher %s, app data in %s, language %s", version, claudeDesktop().dir, language)
+	log.Printf("Claude Switch %s, app data in %s, language %s", version, claudeDesktop().dir, language)
 	t := &tray{s: s, updates: make(chan struct{}, 1)}
 	// When a newer version starts, a running switch finishes first and no new
 	// one begins before this one quits.
@@ -74,19 +81,24 @@ func main() {
 
 // setupLog writes to switcher.log and starts it over once it passes 1 MB.
 // A tray app has no usable stderr on Windows, so only -status also prints there.
-func setupLog(path string, console bool) {
+func setupLog(path string, console bool) func() {
 	flags := os.O_CREATE | os.O_WRONLY | os.O_APPEND
 	if info, err := os.Stat(path); err == nil && info.Size() > 1<<20 {
 		flags |= os.O_TRUNC
 	}
 	f, err := os.OpenFile(path, flags, 0o600)
 	if err != nil {
-		return
+		return func() {}
 	}
+	_ = debug.SetCrashOutput(f, debug.CrashOptions{})
 	if console {
 		log.SetOutput(io.MultiWriter(f, os.Stderr))
 	} else {
 		log.SetOutput(f)
+	}
+	return func() {
+		_ = debug.SetCrashOutput(nil, debug.CrashOptions{})
+		_ = f.Close()
 	}
 }
 

@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"strconv"
 	"strings"
@@ -75,7 +76,7 @@ func apiGet(ctx context.Context, token, path string, out any) error {
 	}
 	req.Header.Set("Authorization", "Bearer "+token)
 	req.Header.Set("anthropic-beta", "oauth-2025-04-20")
-	req.Header.Set("User-Agent", "claude-account-switcher/"+version)
+	req.Header.Set("User-Agent", "claude-switch/"+version)
 	res, err := client.Do(req)
 	if err != nil {
 		return err
@@ -83,14 +84,34 @@ func apiGet(ctx context.Context, token, path string, out any) error {
 	defer res.Body.Close()
 	switch res.StatusCode {
 	case http.StatusOK:
-		return json.NewDecoder(res.Body).Decode(out)
+		return json.NewDecoder(io.LimitReader(res.Body, 1<<20)).Decode(out)
 	case http.StatusUnauthorized:
 		return errSignedOut
 	case http.StatusTooManyRequests:
-		wait, _ := strconv.Atoi(res.Header.Get("Retry-After"))
-		return &rateLimited{after: time.Duration(wait) * time.Second}
+		return &rateLimited{after: parseRetryAfter(res.Header.Get("Retry-After"), time.Now())}
 	}
 	return fmt.Errorf("%s: %s", path, res.Status)
+}
+
+// parseRetryAfter parses an HTTP Retry-After header (seconds or HTTP-date)
+// and caps positive delays at maxBackoff.
+func parseRetryAfter(h string, now time.Time) time.Duration {
+	h = strings.TrimSpace(h)
+	if h == "" {
+		return 0
+	}
+	if secs, err := strconv.Atoi(h); err == nil {
+		if secs <= 0 {
+			return 0
+		}
+		return min(time.Duration(secs)*time.Second, maxBackoff)
+	}
+	if at, err := http.ParseTime(h); err == nil {
+		if d := at.Sub(now); d > 0 {
+			return min(d, maxBackoff)
+		}
+	}
+	return 0
 }
 
 var (

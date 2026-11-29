@@ -158,14 +158,18 @@ func TestSyncSessionsKeepsNewerChatAfterClear(t *testing.T) {
 func TestSyncSessionsReportsWriteFailure(t *testing.T) {
 	root := t.TempDir()
 	write(t, filepath.Join(root, "a", "oa", "local_valid.json"), `{"cliSessionId":"valid","lastActivityAt":100}`)
-	if err := os.MkdirAll(filepath.Join(root, "b", "ob", "local_valid.json.switcher-tmp"), 0o700); err != nil {
+	blocked := filepath.Join(root, "b", "ob", "local_valid.json")
+	if err := os.MkdirAll(filepath.Join(blocked, "block"), 0o700); err != nil {
 		t.Fatal(err)
 	}
 	if n, err := syncSessions(root, "b", "ob"); err == nil || n != 0 {
 		t.Fatalf("sync with a blocked destination = %d, %v; want a write error", n, err)
 	}
-	if _, err := os.Stat(filepath.Join(root, "b", "ob", "local_valid.json")); !os.IsNotExist(err) {
-		t.Fatal("failed write created a target index")
+	if info, err := os.Stat(blocked); err != nil || !info.IsDir() {
+		t.Fatalf("blocked destination changed: info=%v err=%v", info, err)
+	}
+	if matches, _ := filepath.Glob(filepath.Join(root, "b", "ob", "*.switcher-tmp*")); len(matches) != 0 {
+		t.Fatalf("leaked temp files after failed copy: %v", matches)
 	}
 }
 

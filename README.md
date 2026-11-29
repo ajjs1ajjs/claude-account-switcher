@@ -2,7 +2,7 @@
 
 English | [简体中文](README.zh-CN.md)
 
-<img src="assets/banner.svg" width="880" alt="Claude Account Switcher: switch the Claude desktop app between accounts. No email code, your chats come along.">
+<img src="assets/banner.svg" width="880" alt="Claude Switch: switch the Claude desktop app between accounts. No email code, your chats come along.">
 
 [![Latest release](https://img.shields.io/github/v/release/ajjs1ajjs/claude-account-switcher)](https://github.com/ajjs1ajjs/claude-account-switcher/releases/latest)
 [![Downloads](https://img.shields.io/github/downloads/ajjs1ajjs/claude-account-switcher/total)](https://github.com/ajjs1ajjs/claude-account-switcher/releases)
@@ -56,7 +56,7 @@ Three of those four steps are pure overhead, and the fourth is a guess.
 
 **Shows usage for all accounts at once.** 5-hour and weekly usage for every saved account, live, with when each limit resets. A future 5-hour reset is shown even below the switch threshold, for example `5h 20%, resets 21:20`. At or above the threshold it reads `5h 98% until 21:20`. Times use a 24-hour clock in your local timezone. The tray icon is a ring that fills with the active account's 5-hour usage: green, orange from 75%, red at your switch threshold.
 
-**Can switch on its own.** Off by default. Turn it on and the switcher moves Claude to the account with the most room left once the active one passes 96%, or 90, 94, 98 or any whole percentage you type in under Custom…. A second toggle moves it to an account whose weekly limit is about to reset mostly unused, so that usage is not lost.
+**Can switch on its own.** Off by default. Turn on `"autoSwitch": true` in `state.json` and the switcher moves Claude to the account with the most room left once the active one passes 96% (or any `"threshold"` from `1` to `99` set in `state.json`). Setting `"spendWeekly": true` moves it to an account whose weekly limit is about to reset mostly unused, so that usage is not lost.
 
 **Speaks Chinese.** When Windows or macOS shows Simplified Chinese first, the menu and windows are in Chinese too. See [Language](#language).
 
@@ -104,14 +104,14 @@ From then on, click an account to switch.
 
 ## Auto-switch
 
-Two toggles in the menu, both off until you turn them on:
+Auto-switch options are off by default and configured in `state.json` in the data folder (`~/.claude-account-switcher` or `%USERPROFILE%\.claude-account-switcher`) to keep the tray menu minimal:
 
-- **Auto-switch** moves Claude to the account with the most room left once the active one is nearly full.
-- **Auto-switch to use up expiring weekly** moves Claude to an account whose weekly limit resets soon with most of it unused, so that usage is not lost.
+- `"autoSwitch": true` moves Claude to the account with the most room left once the active one is nearly full (at `"threshold"`, default `96`).
+- `"spendWeekly": true` moves Claude to an account whose weekly limit resets soon with most of it unused, so that usage is not lost.
 
 A switch restarts Claude. A reply that is being written at that moment stops, and Claude picks it up again on the other account, see [Chats that were working](#chats-that-were-working).
 
-Anthropic's terms do not forbid having more than one account. They do forbid "bypassing any of our systems or protective measures". Whether automatic switching fits how you use your accounts is your call, which is why both toggles are off until you turn them on.
+Anthropic's terms do not forbid having more than one account. They do forbid "bypassing any of our systems or protective measures". Whether automatic switching fits how you use your accounts is your call, which is why both options are off until you enable them.
 
 <details>
 <summary><b>When Auto-switch acts</b></summary>
@@ -212,7 +212,7 @@ Before each switch, `config.json` and the cookie store are backed up. The last 1
 
 **Usage.** The saved token cache is decrypted in memory with Claude's own key (DPAPI on Windows, the keychain on macOS). The switcher then asks `api.anthropic.com` for each account's profile and usage, the same endpoints Claude and Claude Code use themselves. The active account is checked every two minutes, every minute from 85%, the others every ten. That endpoint is rate-limited per account and Claude polls it too, so after a `429` the switcher waits as long as the server asks, or backs off up to 30 minutes, and keeps showing the last numbers meanwhile. Claude's tokens last about a month, so a saved account keeps showing live usage without being signed in.
 
-**Updates.** Once a day the switcher asks GitHub for the version number of the latest release. Nothing about you or your accounts goes along. When a newer version is out, the top of the menu says so. A click downloads it from the GitHub release, checks it against the published SHA-256, puts it in place of the running file and restarts on it. A download the switcher makes itself gets no SmartScreen or Gatekeeper warning. If that fails, the download page opens instead. Starting a newer version by hand also works: it asks the running one to quit and takes over. With winget, `winget upgrade SnlperStripes.ClaudeAccountSwitcher` does the same. To never contact GitHub, quit the switcher, add `"noUpdateCheck": true` to `state.json` and start it again.
+**Updates.** Once a day the switcher asks GitHub (`ajjs1ajjs/claude-account-switcher`) for the version number of the latest release, and you can check immediately with **Check for updates** in the tray menu. Nothing about you or your accounts goes along. When a newer version is out, the top of the menu says so. A click downloads it from the GitHub release, checks it against the published SHA-256, puts it in place of the running file and restarts on it. A download the switcher makes itself gets no SmartScreen or Gatekeeper warning. If that fails, the download page opens instead. Starting a newer version by hand also works: it asks the running one to quit and takes over. To never contact GitHub automatically, quit the switcher, add `"noUpdateCheck": true` to `state.json` and start it again.
 
 **The Store app quirk.** Programs started from inside the Store version of Claude, a Claude Code terminal for example, see a redirected AppData folder. The switcher notices when it was started that way and starts itself again through Explorer, so it sees the real files and survives Claude quitting.
 
@@ -222,9 +222,9 @@ Before each switch, `config.json` and the cookie store are backed up. The last 1
 
 | | |
 | --- | --- |
-| Saved sign-ins, state, backups, log | `~/.claude-account-switcher` (`%USERPROFILE%\.claude-account-switcher` on Windows), **Open data folder** in the menu. On Windows, `webview` in there is the WebView2 profile of the window that asks which chats continue |
+| Saved sign-ins, state, backups, log | `~/.claude-account-switcher` (`%USERPROFILE%\.claude-account-switcher` on Windows). On Windows, `webview` in there is the WebView2 profile of the window that asks which chats continue |
 | Tokens | Stored exactly as Claude encrypted them. Never written in plain text, never sent anywhere but `api.anthropic.com` |
-| Network | `api.anthropic.com` for profiles and usage. `api.github.com` once a day for the latest version number, off with `"noUpdateCheck": true` in `state.json`. `github.com` only when you click to update |
+| Network | `api.anthropic.com` for profiles and usage. `api.github.com` once a day (or when clicking **Check for updates**) for the latest version number, automatic checks off with `"noUpdateCheck": true` in `state.json`. `github.com` only when you click to update |
 | Remove an account | Quit the switcher, delete its folder under `accounts/` and its entry in `state.json` |
 | Uninstall | Turn off **Start at login**, quit, delete the binary and the data folder |
 
@@ -238,18 +238,26 @@ To pick one for good, quit the switcher, add `"language": "zh-CN"` or `"language
 
 ```
 claude-account-switcher -status
+claude-account-switcher -version
 ```
 
-Prints every saved account with its usage and exits.
+`-status` prints every saved account with its usage and exits. `-version` prints the current version and exits.
 
 ## Build
 
 Go 1.26 or newer.
 
 ```bash
-go test ./...
+go vet ./...
+go test -race ./...
 go build -ldflags "-H=windowsgui -s -w" -o claude-account-switcher.exe .   # Windows
 CGO_ENABLED=1 go build -o claude-account-switcher .                        # macOS
+```
+
+On Windows, you can also run the helper script to vet, test, embed Windows version/icon resources, build `dist/claude-account-switcher-windows-amd64.exe`, and generate its `.sha256`:
+
+```powershell
+powershell -NoProfile -File .\scripts\Build-Local.ps1
 ```
 
 Dependencies beyond the standard library: [`fyne.io/systray`](https://github.com/fyne-io/systray) for the tray icon, and for the window that asks which chats continue [`jchv/go-webview2`](https://github.com/jchv/go-webview2) on Windows and [`webview/webview_go`](https://github.com/webview/webview_go) on macOS. On Windows also `golang.org/x/sys`.
@@ -272,22 +280,22 @@ It stops, because Claude has to restart. Before Claude starts again, the switche
 The tray menu shows 5-hour and weekly usage of every saved account, live, with when each limit resets. `claude-account-switcher -status` prints the same in a terminal.
 
 **What can I do when I hit the Claude usage limit?**
-Switch to an account that has room left, or let **Auto-switch** do it for you shortly before the limit.
+Switch to an account that has room left, or enable `autoSwitch` in `state.json` to switch automatically shortly before the limit.
 
 **Does it work with the Microsoft Store version of Claude?**
 Yes. It finds the Store app's real data folder and works with the direct download too. Windows 10 and 11.
 
 **Does it work on macOS?**
-It builds for macOS (universal) in CI, but nobody has tested it on a real Mac yet. A [test report](https://github.com/SnlperStripes/claude-account-switcher/issues/new?template=macos_report.yml) helps.
+It builds for macOS (universal) in CI, but nobody has tested it on a real Mac yet. A [test report](https://github.com/ajjs1ajjs/claude-account-switcher/issues/new?template=macos_report.yml) helps.
 
 **Does it switch the Claude Code CLI in the terminal?**
 No. This switches the Claude desktop app, including the Claude Code chats inside it. The `claude` command in a terminal keeps its own sign-in, and the switcher does not touch it.
 
 **Do my sign-ins leave my machine?**
-No. Tokens stay encrypted exactly as Claude stored them, and the only server they ever go to is `api.anthropic.com`. The only other request is a daily check on GitHub for a new version, which sends nothing about you and can be turned off, see [How it works](#how-it-works).
+No. Tokens stay encrypted exactly as Claude stored them, and the only server they ever go to is `api.anthropic.com`. The only other request is a daily check on GitHub for a new version (or manual **Check for updates**), which sends nothing about you and can be turned off, see [How it works](#how-it-works).
 
 **How do I update?**
-The menu says so when a new version is out; click it and the switcher updates itself and restarts. Or download the new file and start it, it replaces the running one. With winget, run `winget upgrade SnlperStripes.ClaudeAccountSwitcher`. Your accounts and settings stay in the data folder.
+The menu says so when a new version is out (or click **Check for updates**); click the update banner and the switcher updates itself and restarts. Or download the new file and start it, it replaces the running one. Your accounts and settings stay in the data folder.
 
 ## Caveats
 
@@ -296,7 +304,7 @@ This relies on how the Claude desktop app stores its files today, not on a publi
 ## Contributing
 
 Bug reports, ideas and pull requests are welcome, see [CONTRIBUTING.md](CONTRIBUTING.md).
-Got a Mac? A [macOS test report](https://github.com/SnlperStripes/claude-account-switcher/issues/new?template=macos_report.yml) helps a lot, even if everything just worked.
+Got a Mac? A [macOS test report](https://github.com/ajjs1ajjs/claude-account-switcher/issues/new?template=macos_report.yml) helps a lot, even if everything just worked.
 Found a security problem? Please report it privately, see [SECURITY.md](SECURITY.md).
 If the switcher saves you time, a star helps other people with more than one account find it.
 

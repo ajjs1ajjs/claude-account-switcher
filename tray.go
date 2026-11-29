@@ -151,9 +151,19 @@ func (t *tray) render() {
 	}
 	if snap.Update != "" {
 		t.update.SetTitle(fmt.Sprintf(tr("Version %s is out, click to update", "新版本 %s 已发布，点击更新"), snap.Update))
+		if snap.Updating {
+			t.update.Disable()
+		} else {
+			t.update.Enable()
+		}
 		t.update.Show()
 	} else {
 		t.update.Hide()
+	}
+	if snap.CheckingUpdate || snap.Updating {
+		t.checkUpdate.Disable()
+	} else {
+		t.checkUpdate.Enable()
 	}
 	if len(snap.Accounts) == 0 && snap.Status == "" {
 		t.status.SetTitle(tr("Open Claude and sign in", "请打开 Claude 并登录"))

@@ -66,5 +66,10 @@ func decryptValue(data []byte) ([]byte, error) {
 	if pad < 1 || pad > aes.BlockSize || pad > len(plain) {
 		return nil, errors.New("bad padding")
 	}
+	for _, b := range plain[len(plain)-pad:] {
+		if b != byte(pad) {
+			return nil, errors.New("bad padding")
+		}
+	}
 	return plain[:len(plain)-pad], nil
 }

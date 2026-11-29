@@ -5,6 +5,7 @@ import (
 	"crypto/rand"
 	"crypto/subtle"
 	"encoding/hex"
+	"io"
 	"log"
 	"net"
 	"os"
@@ -101,7 +102,7 @@ func hello(addr, v, secret string) string {
 	if _, err := conn.Write([]byte(msg + "\n")); err != nil {
 		return ""
 	}
-	answer, _ := bufio.NewReader(conn).ReadString('\n')
+	answer, _ := bufio.NewReader(io.LimitReader(conn, 64)).ReadString('\n')
 	return strings.TrimSpace(answer)
 }
 
@@ -121,7 +122,7 @@ func serveInstance(l net.Listener, secret string, quit func()) {
 			return
 		}
 		conn.SetDeadline(time.Now().Add(3 * time.Second))
-		line, _ := bufio.NewReader(conn).ReadString('\n')
+		line, _ := bufio.NewReader(io.LimitReader(conn, 1024)).ReadString('\n')
 		rest, ok := strings.CutPrefix(line, helloPrefix)
 		v, gotSecret, _ := strings.Cut(strings.TrimSpace(rest), " ")
 		if ok && secretAuthorized(secret, gotSecret) && newerVersion(v, version) {

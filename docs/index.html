@@ -3,17 +3,17 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Claude Account Switcher: use multiple Claude accounts in the desktop app</title>
+<title>Claude Switch: use multiple Claude accounts in the desktop app</title>
 <meta name="description" content="Free tray tool for Windows and macOS. Switch the Claude desktop app between accounts in one click, without signing out or waiting for an email code. Claude Code chats come along, and you see the live usage of every account.">
-<link rel="canonical" href="https://snlperstripes.github.io/claude-account-switcher/">
+<link rel="canonical" href="https://ajjs1ajjs.github.io/claude-account-switcher/">
 <link rel="icon" href="mark.svg" type="image/svg+xml">
 <meta name="theme-color" content="#0E1012">
 
 <meta property="og:type" content="website">
-<meta property="og:title" content="Claude Account Switcher: use multiple Claude accounts in the desktop app">
+<meta property="og:title" content="Claude Switch: use multiple Claude accounts in the desktop app">
 <meta property="og:description" content="Switch the Claude desktop app between accounts in one click. No email code, your Claude Code chats come along, live usage of every account.">
-<meta property="og:url" content="https://snlperstripes.github.io/claude-account-switcher/">
-<meta property="og:image" content="https://snlperstripes.github.io/claude-account-switcher/social-preview.png">
+<meta property="og:url" content="https://ajjs1ajjs.github.io/claude-account-switcher/">
+<meta property="og:image" content="https://ajjs1ajjs.github.io/claude-account-switcher/social-preview.png">
 <meta name="twitter:card" content="summary_large_image">
 
 <script type="application/ld+json">
@@ -22,25 +22,25 @@
   "@graph": [
     {
       "@type": "SoftwareApplication",
-      "name": "Claude Account Switcher",
-      "description": "Tray tool that switches the Claude desktop app between accounts in one click, keeps every sign-in, carries Claude Code chats and projects across accounts and shows the live usage of every account. Unofficial, not affiliated with Anthropic.",
+      "name": "Claude Switch",
+      "description": "Tray tool that switches the Claude desktop app between accounts in one click, keeps every sign-in, carries Claude Code chats and projects across accounts and shows the live usage of every account. Modified fork of SnlperStripes/claude-account-switcher. Unofficial, not affiliated with Anthropic.",
       "applicationCategory": "UtilitiesApplication",
       "operatingSystem": "Windows 10, Windows 11, macOS",
-      "url": "https://snlperstripes.github.io/claude-account-switcher/",
-      "downloadUrl": "https://github.com/SnlperStripes/claude-account-switcher/releases/latest",
+      "url": "https://ajjs1ajjs.github.io/claude-account-switcher/",
+      "downloadUrl": "https://github.com/ajjs1ajjs/claude-account-switcher/releases/latest",
       "license": "https://www.apache.org/licenses/LICENSE-2.0",
       "isAccessibleForFree": true,
       "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" },
-      "author": { "@type": "Person", "name": "SnlperStripes", "url": "https://github.com/SnlperStripes" },
-      "sameAs": ["https://github.com/SnlperStripes/claude-account-switcher"]
+      "author": { "@type": "Person", "name": "ajjs1ajjs", "url": "https://github.com/ajjs1ajjs" },
+      "sameAs": ["https://github.com/ajjs1ajjs/claude-account-switcher"]
     },
     {
       "@type": "FAQPage",
       "mainEntity": [
         { "@type": "Question", "name": "Can the Claude desktop app be signed in to two accounts at once?",
-          "acceptedAnswer": { "@type": "Answer", "text": "Not on its own. The app holds one sign-in at a time, and switching means signing out and waiting for an email code. Claude Account Switcher keeps a saved sign-in for every account and swaps between them in about ten seconds." } },
+          "acceptedAnswer": { "@type": "Answer", "text": "Not on its own. The app holds one sign-in at a time, and switching means signing out and waiting for an email code. Claude Switch keeps a saved sign-in for every account and swaps between them in about ten seconds." } },
         { "@type": "Question", "name": "How do I switch Claude accounts without signing out?",
-          "acceptedAnswer": { "@type": "Answer", "text": "Install Claude Account Switcher, add each account once with Add account, then pick an account from the tray menu. You never use Sign out again." } },
+          "acceptedAnswer": { "@type": "Answer", "text": "Install Claude Switch, add each account once with Add account, then pick an account from the tray menu. You never use Sign out again." } },
         { "@type": "Question", "name": "What happens to my Claude Code chats when I switch accounts?",
           "acceptedAnswer": { "@type": "Answer", "text": "They come along. The switcher copies the chat list and projects of your other accounts into the one you switch to, so the chat you were in shows up in the sidebar and you can keep going." } },
         { "@type": "Question", "name": "How do I see the usage of all my Claude accounts at once?",
@@ -120,27 +120,26 @@
 
 <header class="hero">
   <div>
-    <div class="brand"><img src="mark.svg" alt="">Claude Account Switcher</div>
+    <div class="brand"><img src="mark.svg" alt="">Claude Switch</div>
     <h1>Use multiple Claude accounts in the desktop app</h1>
     <p class="lead">Hit your limit on one Claude account, keep working on the next one. One click, no email code, and your Claude Code chats come along.</p>
     <div class="buttons">
-      <a class="btn primary" href="https://github.com/SnlperStripes/claude-account-switcher/releases/latest/download/claude-account-switcher-windows-amd64.exe">Download for Windows</a>
-      <a class="btn" href="https://github.com/SnlperStripes/claude-account-switcher/releases/latest/download/claude-account-switcher-macos">Download for macOS</a>
-      <a class="btn" href="https://github.com/SnlperStripes/claude-account-switcher">Source on GitHub</a>
+      <a class="btn primary" href="https://github.com/ajjs1ajjs/claude-account-switcher/releases/latest/download/claude-account-switcher-windows-amd64.exe">Download for Windows</a>
+      <a class="btn" href="https://github.com/ajjs1ajjs/claude-account-switcher/releases/latest/download/claude-account-switcher-macos">Download for macOS</a>
+      <a class="btn" href="https://github.com/ajjs1ajjs/claude-account-switcher">Source on GitHub</a>
     </div>
-    <p class="small">Free and open source (Apache 2.0). One file, no installer. Unofficial, not affiliated with or endorsed by Anthropic.</p>
+    <p class="small">Free and open source (Apache 2.0). Modified fork of <a href="https://github.com/SnlperStripes/claude-account-switcher">SnlperStripes/claude-account-switcher</a>. One file, no installer. Unofficial, not affiliated with Anthropic.</p>
   </div>
 
-  <div class="menu" role="img" aria-label="The tray menu: two accounts with their 5-hour and weekly usage, the auto-switch toggle and Add account.">
+  <div class="menu" role="img" aria-label="The minimal tray menu: two accounts with their 5-hour and weekly usage, Add account, Start at login, Check for updates, and Quit.">
     <div class="on"><span>Personal (Pro)</span><span class="dim">5h 42% · week 18%</span></div>
     <div><span>Work (Pro)</span><span class="dim"><span class="red">5h 100% until 19:00</span> · week 47%</span></div>
     <hr>
-    <div class="on"><span>Auto-switch when nearly full</span></div>
-    <div><span>Auto-switch at</span><span class="dim">96% ›</span></div>
     <div><span>Add account…</span></div>
-    <div><span>Import chats from all accounts</span></div>
     <hr>
     <div class="on"><span>Start at login</span></div>
+    <div><span>Check for updates</span></div>
+    <div><span>Quit</span></div>
   </div>
 </header>
 
@@ -153,10 +152,10 @@
   <h2>What it does</h2>
   <div class="grid">
     <div class="card"><h3>Keeps every sign-in</h3><p>Each account's sign-in is saved and put back when you switch to it. You type an email code once per account.</p></div>
-    <div class="card"><h3>Switches in one click</h3><p>Pick an account in the tray menu. Claude restarts signed in to it in about ten seconds.</p></div>
+    <div class="card"><h3>Switches in one click</h3><p>Pick an account in the minimal tray menu. Claude restarts signed in to it in about ten seconds.</p></div>
     <div class="card"><h3>Brings your chats along</h3><p>Claude Code chats and projects of your other accounts are copied into the one you switch to, and chats that were mid-reply pick up where they stopped. Deleted chats stay deleted.</p></div>
     <div class="card"><h3>Shows usage of every account</h3><p>Live 5-hour and weekly usage for all saved accounts, with reset times. The tray icon fills as the active account gets used.</p></div>
-    <div class="card"><h3>Can switch on its own</h3><p>Off by default. Turn it on and it moves to the account with the most room left before you hit the limit.</p></div>
+    <div class="card"><h3>Optional auto-switch</h3><p>Off by default. Enable <code>autoSwitch</code> or <code>spendWeekly</code> in <code>state.json</code> when you want automatic switching.</p></div>
     <div class="card"><h3>Stays on your machine</h3><p>Tokens stay encrypted as Claude stored them and go nowhere but <code>api.anthropic.com</code>.</p></div>
   </div>
 </section>
@@ -164,18 +163,18 @@
 <section>
   <h2>Get started</h2>
   <ol>
-    <li>Download the file for <a href="https://github.com/SnlperStripes/claude-account-switcher/releases/latest/download/claude-account-switcher-windows-amd64.exe">Windows 10/11</a> or <a href="https://github.com/SnlperStripes/claude-account-switcher/releases/latest/download/claude-account-switcher-macos">macOS</a> and run it while you are signed in to Claude. On Windows you can also run <code>winget install SnlperStripes.ClaudeAccountSwitcher</code> and start it with <code>claude-account-switcher</code>.</li>
+    <li>Download the file for <a href="https://github.com/ajjs1ajjs/claude-account-switcher/releases/latest/download/claude-account-switcher-windows-amd64.exe">Windows 10/11</a> or <a href="https://github.com/ajjs1ajjs/claude-account-switcher/releases/latest/download/claude-account-switcher-macos">macOS</a> and run it while you are signed in to Claude.</li>
     <li>Choose <b>Add account…</b> in its tray menu and sign in with your second account.</li>
-    <li>From then on, click an account to switch. Turn on <b>Start at login</b> so it is always there.</li>
+    <li>From then on, click an account to switch. Turn on <b>Start at login</b> so it is always there, and use <b>Check for updates</b> anytime.</li>
   </ol>
-  <p class="small">The builds are not code-signed, so Windows SmartScreen and macOS Gatekeeper warn once. The <a href="https://github.com/SnlperStripes/claude-account-switcher#install">install notes</a> show how to get past that.</p>
+  <p class="small">The builds are not code-signed, so Windows SmartScreen and macOS Gatekeeper warn once. The <a href="https://github.com/ajjs1ajjs/claude-account-switcher#install">install notes</a> show how to get past that.</p>
 </section>
 
 <section>
   <h2>FAQ</h2>
   <details open>
     <summary>Can the Claude desktop app be signed in to two accounts at once?</summary>
-    <p>Not on its own. The app holds one sign-in at a time, and switching means signing out and waiting for an email code. Claude Account Switcher keeps a saved sign-in for every account and swaps between them in about ten seconds.</p>
+    <p>Not on its own. The app holds one sign-in at a time, and switching means signing out and waiting for an email code. Claude Switch keeps a saved sign-in for every account and swaps between them in about ten seconds.</p>
   </details>
   <details>
     <summary>How do I switch Claude accounts without signing out?</summary>
@@ -191,7 +190,7 @@
   </details>
   <details>
     <summary>What can I do when I hit the Claude usage limit?</summary>
-    <p>Switch to an account that has room left, or let <b>Auto-switch</b> do it for you shortly before the limit.</p>
+    <p>Switch to an account that has room left, or enable <code>autoSwitch</code> in <code>state.json</code> to switch automatically shortly before the limit.</p>
   </details>
   <details>
     <summary>Does it work with the Microsoft Store version of Claude?</summary>
@@ -199,7 +198,7 @@
   </details>
   <details>
     <summary>Does it work on macOS?</summary>
-    <p>It builds for macOS (universal), but nobody has tested it on a real Mac yet. A <a href="https://github.com/SnlperStripes/claude-account-switcher/issues/new?template=macos_report.yml">test report</a> helps.</p>
+    <p>It builds for macOS (universal), but nobody has tested it on a real Mac yet. A <a href="https://github.com/ajjs1ajjs/claude-account-switcher/issues/new?template=macos_report.yml">test report</a> helps.</p>
   </details>
   <details>
     <summary>Does it switch the Claude Code CLI in the terminal?</summary>
@@ -208,8 +207,8 @@
 </section>
 
 <footer>
-  Claude Account Switcher is an unofficial tool, not affiliated with or endorsed by Anthropic. Claude is a trademark of Anthropic.
-  <a href="https://github.com/SnlperStripes/claude-account-switcher">Source, issues and docs on GitHub</a>.
+  Claude Switch is an unofficial tool, not affiliated with or endorsed by Anthropic. Claude is a trademark of Anthropic.
+  <a href="https://github.com/ajjs1ajjs/claude-account-switcher">Source, issues and docs on GitHub</a>.
 </footer>
 
 </main>
