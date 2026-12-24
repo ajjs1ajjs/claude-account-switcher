@@ -23,7 +23,7 @@ carries your Claude Code chats across, and shows the live usage of every account
 and the only server they ever go to is `api.anthropic.com`.
 
 [![Download for Windows](https://img.shields.io/badge/Download_for_Windows-.exe-2ea44f?style=for-the-badge)](https://github.com/ajjs1ajjs/claude-account-switcher/releases/latest/download/claude-account-switcher-windows-amd64.exe)
-[![Download for macOS](https://img.shields.io/badge/Download_for_macOS-universal-555555?style=for-the-badge)](https://github.com/ajjs1ajjs/claude-account-switcher/releases/latest/download/claude-account-switcher-macos)
+[![Download for macOS Apple Silicon](https://img.shields.io/badge/Download_for_macOS-Apple_Silicon_.dmg-555555?style=for-the-badge)](https://github.com/ajjs1ajjs/claude-account-switcher/releases/latest/download/claude-account-switcher-macos-arm64.dmg)
 
 <img src="assets/demo.gif" width="720" alt="Demo: the 5-hour limit hits, another account is picked from the tray, Claude restarts on it and the same chat keeps going">
 
@@ -76,7 +76,7 @@ The first real run, on Windows 11 with the Microsoft Store version of Claude, fr
 Download the file for your platform and run it. No installer, no runtime, one file.
 
 - **Windows 10/11:** [`claude-account-switcher-windows-amd64.exe`](https://github.com/ajjs1ajjs/claude-account-switcher/releases/latest/download/claude-account-switcher-windows-amd64.exe). Works with the Microsoft Store app and the direct download.
-- **macOS:** [`claude-account-switcher-macos`](https://github.com/ajjs1ajjs/claude-account-switcher/releases/latest/download/claude-account-switcher-macos) (universal). The first start asks once whether it may read "Claude Safe Storage" from your keychain; that is the key Claude uses to encrypt its sign-in. Builds in CI, not yet tested on a real Mac. Reports welcome.
+- **macOS:** [`claude-account-switcher-macos-arm64.dmg`](https://github.com/ajjs1ajjs/claude-account-switcher/releases/latest/download/claude-account-switcher-macos-arm64.dmg) (Apple Silicon `.app` bundle) or [`claude-account-switcher-macos`](https://github.com/ajjs1ajjs/claude-account-switcher/releases/latest/download/claude-account-switcher-macos) (universal raw binary). The first start asks once whether it may read "Claude Safe Storage" from your keychain; that is the key Claude uses to encrypt its sign-in.
 - **Linux:** there is no official Claude desktop app, so there is nothing to switch.
 
 Then turn on **Start at login** in its menu.
@@ -84,7 +84,11 @@ Then turn on **Start at login** in its menu.
 The builds are not code-signed, so the first start gets one warning:
 
 - **Windows:** SmartScreen says "Windows protected your PC". Click **More info**, then **Run anyway**.
-- **macOS:** the download is not executable yet and Gatekeeper blocks it. Run this once in the folder you saved it to:
+- **macOS (`.dmg`):** drag **Claude Switch.app** into **Applications**. If Gatekeeper blocks the first launch, run this once:
+  ```bash
+  xattr -cr "/Applications/Claude Switch.app"
+  ```
+- **macOS (raw universal binary):** the download is not executable yet and Gatekeeper blocks it. Run this once in the folder you saved it to:
   ```bash
   chmod +x claude-account-switcher-macos && xattr -d com.apple.quarantine claude-account-switcher-macos
   ```

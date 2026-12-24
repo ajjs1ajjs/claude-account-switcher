@@ -48,10 +48,12 @@ jobs:
             CGO_ENABLED=1 GOARCH=amd64 go build -ldflags "${{ matrix.flags }} -X main.version=$v" -o dist/amd64 .
             lipo -create -output "dist/${{ matrix.out }}" dist/arm64 dist/amd64
             rm dist/arm64 dist/amd64
+            cd dist && shasum -a 256 "${{ matrix.out }}" > "${{ matrix.out }}.sha256" && cd ..
+            ./scripts/build-macos-dmg.sh "$v"
           else
             go build -ldflags "${{ matrix.flags }} -X main.version=$v" -o "dist/${{ matrix.out }}" .
+            cd dist && sha256sum "${{ matrix.out }}" > "${{ matrix.out }}.sha256" && cd ..
           fi
-          cd dist && { sha256sum "${{ matrix.out }}" 2>/dev/null || shasum -a 256 "${{ matrix.out }}"; } > "${{ matrix.out }}.sha256"
       - uses: actions/upload-artifact@v4
         with:
           name: ${{ matrix.out }}
