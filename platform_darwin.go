@@ -4,9 +4,11 @@ import (
 	"errors"
 	"fmt"
 	"html"
+	"log"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"syscall"
 	"time"
 )
@@ -16,9 +18,13 @@ func claudeDesktop() desktop {
 	return desktop{dir: filepath.Join(home, "Library", "Application Support", "Claude")}
 }
 
-// The main process is named "Claude"; helpers are "Claude Helper (...)".
+// The main process is named "Claude"; helpers live under Claude.app/Contents/Frameworks.
 func desktopRunning() bool {
 	return exec.Command("pgrep", "-x", "Claude").Run() == nil
+}
+
+func desktopHelpersRunning() bool {
+	return exec.Command("pgrep", "-f", `Claude\.app/Contents/Frameworks/Claude Helper`).Run() == nil
 }
 
 func desktopProcesses() ([]uint32, string) {
@@ -28,15 +34,23 @@ func desktopProcesses() ([]uint32, string) {
 	return nil, ""
 }
 
+// quitDesktop asks Claude cleanly via Apple Events, falls back to graceful
+// SIGTERM (which needs no Automation permission and lets Electron flush SQLite),
+// and only uses SIGKILL as a last resort.
 func quitDesktop() error {
-	if !desktopRunning() {
+	if !desktopRunning() && !desktopHelpersRunning() {
 		return nil
 	}
 	_ = exec.Command("osascript", "-e", `tell application "Claude" to quit`).Run()
 	if waitGone(8 * time.Second) {
 		return nil
 	}
+	_ = exec.Command("pkill", "-TERM", "-x", "Claude").Run()
+	if waitGone(8 * time.Second) {
+		return nil
+	}
 	_ = exec.Command("pkill", "-9", "-x", "Claude").Run()
+	_ = exec.Command("pkill", "-9", "-f", `Claude\.app/Contents/Frameworks/Claude Helper`).Run()
 	if waitGone(10 * time.Second) {
 		return nil
 	}
@@ -45,8 +59,8 @@ func quitDesktop() error {
 
 func waitGone(timeout time.Duration) bool {
 	for deadline := time.Now().Add(timeout); time.Now().Before(deadline); time.Sleep(300 * time.Millisecond) {
-		if !desktopRunning() {
-			time.Sleep(700 * time.Millisecond)
+		if !desktopRunning() && !desktopHelpersRunning() {
+			time.Sleep(500 * time.Millisecond)
 			return true
 		}
 	}
@@ -72,6 +86,26 @@ func launch(exe string) error {
 	return nil
 }
 
+// updateAppBundle updates Info.plist version fields and refreshes the ad-hoc
+// code signature when running from inside a macOS .app bundle.
+func updateAppBundle(exe, v string) error {
+	bundle := appBundlePath(exe)
+	if bundle == "" {
+		return nil
+	}
+	plistPath := filepath.Join(bundle, "Contents", "Info.plist")
+	if data, err := os.ReadFile(plistPath); err == nil {
+		updated := updatePlistVersion(data, v)
+		if err := writeFileAtomic(plistPath, updated); err != nil {
+			log.Printf("update Info.plist: %v", err)
+		}
+	}
+	if out, err := exec.Command("codesign", "--force", "--deep", "--sign", "-", bundle).CombinedOutput(); err != nil {
+		return fmt.Errorf("codesign %s: %v (%s)", bundle, err, strings.TrimSpace(string(out)))
+	}
+	return nil
+}
+
 // askToQuitOld would tell the user to quit a switcher from before 0.3.3.
 // Those were never tested on a Mac, so only the log says it.
 func askToQuitOld() {}
@@ -87,7 +121,10 @@ func legacyLaunchAgentPath() string {
 }
 
 func autostartEnabled() bool {
-	_, err := os.Stat(launchAgentPath())
+	if _, err := os.Stat(launchAgentPath()); err == nil {
+		return true
+	}
+	_, err := os.Stat(legacyLaunchAgentPath())
 	return err == nil
 }
 
@@ -102,6 +139,12 @@ func setAutostart(on bool) error {
 	exe, err := os.Executable()
 	if err != nil {
 		return err
+	}
+	if resolved, rerr := filepath.EvalSymlinks(exe); rerr == nil {
+		exe = resolved
+	}
+	if strings.HasPrefix(exe, "/Volumes/") || strings.Contains(exe, "/AppTranslocation/") {
+		return errors.New(tr("move Claude Switch to Applications first", "请先将 Claude Switch 移至“应用程序”文件夹"))
 	}
 	plist := fmt.Sprintf(`<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">

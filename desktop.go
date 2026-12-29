@@ -29,6 +29,8 @@ func (d desktop) cookieFiles() []string {
 	return []string{
 		filepath.Join(base, "Cookies"),
 		filepath.Join(base, "Cookies-journal"),
+		filepath.Join(base, "Cookies-wal"),
+		filepath.Join(base, "Cookies-shm"),
 	}
 }
 

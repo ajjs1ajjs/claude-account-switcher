@@ -276,11 +276,52 @@ func runningChats(projectsDir string, now time.Time) map[string]bool {
 		if err != nil || now.Sub(info.ModTime()) > runningWithin {
 			continue
 		}
-		if turnOpen(readTail(p, 256<<10)) {
+		if turnOpen(readTailForTurn(p)) {
 			running[strings.TrimSuffix(filepath.Base(p), ".jsonl")] = true
 		}
 	}
 	return running
+}
+
+// readTailForTurn reads the tail of a transcript, expanding up to 4 MB when
+// the final entry (for example a large tool result or base64 image) exceeds
+// the initial 256 KB window.
+func readTailForTurn(path string) []byte {
+	const (
+		initialTail = 256 << 10
+		maxTail     = 4 << 20
+	)
+	info, err := os.Stat(path)
+	if err != nil {
+		return nil
+	}
+	size := info.Size()
+	for n := int64(initialTail); ; n *= 2 {
+		if n > maxTail {
+			n = maxTail
+		}
+		tail := readTail(path, n)
+		if n >= size || n >= maxTail || hasTranscriptMessage(tail) {
+			return tail
+		}
+	}
+}
+
+func hasTranscriptMessage(tail []byte) bool {
+	lines := bytes.Split(tail, []byte("\n"))
+	for i := len(lines) - 1; i >= 0; i-- {
+		var e struct {
+			Type        string `json:"type"`
+			IsSidechain bool   `json:"isSidechain"`
+		}
+		if json.Unmarshal(lines[i], &e) != nil || e.IsSidechain {
+			continue
+		}
+		if e.Type == "assistant" || e.Type == "user" {
+			return true
+		}
+	}
+	return false
 }
 
 func readTail(path string, n int64) []byte {

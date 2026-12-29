@@ -86,7 +86,7 @@ const keepBackups = 10
 
 // backup copies config.json and the cookie store before a switch touches them.
 func backup(d desktop, root string) (string, error) {
-	dir := filepath.Join(root, time.Now().Format("20060102-150405"))
+	dir := filepath.Join(root, time.Now().Format("20060102-150405.000"))
 	files := append([]string{d.configPath()}, d.cookieFiles()...)
 	for _, f := range files {
 		if err := copyFile(f, filepath.Join(dir, filepath.Base(f))); err != nil {

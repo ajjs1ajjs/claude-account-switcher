@@ -51,6 +51,15 @@ func TestRunningChats(t *testing.T) {
 	if len(got) != 1 || !got["busy"] {
 		t.Fatalf("running = %v, want only busy", got)
 	}
+
+	// A transcript whose last line exceeds 256 KB (e.g. large tool_result) is
+	// still detected as running.
+	big := `{"type":"user","message":{"role":"user","content":"` + strings.Repeat("a", 300<<10) + `"}}` + "\n"
+	write(t, filepath.Join(dir, "D--proj", "huge.jsonl"), big)
+	got = runningChats(dir, at)
+	if !got["huge"] {
+		t.Fatalf("running = %v, want huge (>256 KB last line) to be detected", got)
+	}
 }
 
 func TestTakeCutChatsMarksRunningChat(t *testing.T) {

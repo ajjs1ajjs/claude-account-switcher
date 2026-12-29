@@ -25,18 +25,24 @@ echo "Building ${APP_NAME} v${VERSION} for macOS Apple Silicon (arm64)..."
 rm -rf "${APP_BUNDLE}" "${DMG_STAGING}" "${ICONSET_DIR}" "${DMG_OUT}" "${SUM_OUT}"
 mkdir -p "${APP_BUNDLE}/Contents/MacOS" "${APP_BUNDLE}/Contents/Resources"
 
-(
-  cd "${ROOT_DIR}"
-  export MACOSX_DEPLOYMENT_TARGET="${MACOSX_DEPLOYMENT_TARGET:-13.0}"
-  CGO_ENABLED=1 GOOS=darwin GOARCH=arm64 \
-    CGO_CFLAGS="-mmacosx-version-min=${MACOSX_DEPLOYMENT_TARGET}" \
-    CGO_CXXFLAGS="-mmacosx-version-min=${MACOSX_DEPLOYMENT_TARGET}" \
-    CGO_LDFLAGS="-mmacosx-version-min=${MACOSX_DEPLOYMENT_TARGET}" \
-    go build \
-    -ldflags "-s -w -X main.version=${VERSION}" \
-    -o "${APP_BUNDLE}/Contents/MacOS/${BIN_NAME}" \
-    .
-)
+if [[ -n "${PREBUILT_BIN:-}" && -f "${PREBUILT_BIN}" ]]; then
+  echo "Using prebuilt binary ${PREBUILT_BIN}..."
+  cp "${PREBUILT_BIN}" "${APP_BUNDLE}/Contents/MacOS/${BIN_NAME}"
+  chmod 0755 "${APP_BUNDLE}/Contents/MacOS/${BIN_NAME}"
+else
+  (
+    cd "${ROOT_DIR}"
+    export MACOSX_DEPLOYMENT_TARGET="${MACOSX_DEPLOYMENT_TARGET:-13.0}"
+    CGO_ENABLED=1 GOOS=darwin GOARCH=arm64 \
+      CGO_CFLAGS="-mmacosx-version-min=${MACOSX_DEPLOYMENT_TARGET}" \
+      CGO_CXXFLAGS="-mmacosx-version-min=${MACOSX_DEPLOYMENT_TARGET}" \
+      CGO_LDFLAGS="-mmacosx-version-min=${MACOSX_DEPLOYMENT_TARGET}" \
+      go build \
+      -ldflags "-s -w -X main.version=${VERSION}" \
+      -o "${APP_BUNDLE}/Contents/MacOS/${BIN_NAME}" \
+      .
+  )
+fi
 
 if [[ -f "${ROOT_DIR}/winres/icon.png" ]]; then
   echo "Generating AppIcon.icns from winres/icon.png..."
@@ -82,6 +88,8 @@ cat > "${APP_BUNDLE}/Contents/Info.plist" <<EOF
   <string>13.0</string>
   <key>LSUIElement</key>
   <true/>
+  <key>NSAppleEventsUsageDescription</key>
+  <string>Claude Switch asks Claude to quit cleanly before switching accounts.</string>
   <key>NSHighResolutionCapable</key>
   <true/>
   <key>NSHumanReadableCopyright</key>
@@ -95,8 +103,8 @@ codesign --force --deep --sign - "${APP_BUNDLE}"
 codesign --verify --deep --strict "${APP_BUNDLE}"
 
 ARCHS="$(lipo -archs "${APP_BUNDLE}/Contents/MacOS/${BIN_NAME}")"
-if [[ "${ARCHS}" != "arm64" ]]; then
-  echo "Expected arm64 binary, got: ${ARCHS}" >&2
+if [[ "${ARCHS}" != *arm64* ]]; then
+  echo "Expected arm64 architecture in binary, got: ${ARCHS}" >&2
   exit 1
 fi
 

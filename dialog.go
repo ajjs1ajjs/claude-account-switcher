@@ -24,6 +24,8 @@ type dialogWindow struct {
 	Width, Height int
 }
 
+var errDialogTimeout = errors.New("no answer")
+
 // askInDialogProcess starts this program with flag, hands it req as JSON on
 // stdin and returns what it wrote on stdout. timeout only catches a dialog
 // that hangs.
@@ -41,7 +43,7 @@ func askInDialogProcess(flag string, req any, timeout time.Duration) ([]byte, er
 	cmd.Stdout, cmd.Stderr = &out, &stderr
 	if err := cmd.Run(); err != nil {
 		if ctx.Err() != nil {
-			return nil, errors.New("no answer")
+			return nil, errDialogTimeout
 		}
 		return nil, fmt.Errorf("%v %s", err, strings.TrimSpace(stderr.String()))
 	}

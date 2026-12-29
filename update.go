@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"strconv"
 	"strings"
@@ -218,6 +219,10 @@ func (s *switcher) installUpdate(ctx context.Context, v string) {
 		if err := replaceExe(exe, bin); err != nil {
 			return err
 		}
+		if err := updateAppBundle(exe, v); err != nil {
+			restoreExe(exe)
+			return err
+		}
 		if err := launch(exe); err != nil {
 			restoreExe(exe)
 			return err
@@ -308,6 +313,38 @@ func restoreExe(exe string) {
 	if err := os.Rename(exe+".old", exe); err != nil {
 		log.Printf("restore %s: %v", exe, err)
 	}
+}
+
+// appBundlePath returns the enclosing ".app" bundle path when exe lives at
+// <bundle>.app/Contents/MacOS/<binary>, or "" otherwise.
+func appBundlePath(exe string) string {
+	clean := filepath.Clean(exe)
+	macosDir := filepath.Dir(clean)
+	if filepath.Base(macosDir) != "MacOS" {
+		return ""
+	}
+	contentsDir := filepath.Dir(macosDir)
+	if filepath.Base(contentsDir) != "Contents" {
+		return ""
+	}
+	bundle := filepath.Dir(contentsDir)
+	if !strings.HasSuffix(bundle, ".app") {
+		return ""
+	}
+	return bundle
+}
+
+var (
+	plistShortVerRe  = regexp.MustCompile(`(<key>CFBundleShortVersionString</key>\s*<string>)[^<]*(</string>)`)
+	plistBundleVerRe = regexp.MustCompile(`(<key>CFBundleVersion</key>\s*<string>)[^<]*(</string>)`)
+)
+
+// updatePlistVersion updates CFBundleShortVersionString and CFBundleVersion in
+// an Info.plist document to v.
+func updatePlistVersion(plist []byte, v string) []byte {
+	out := plistShortVerRe.ReplaceAll(plist, []byte("${1}"+v+"${2}"))
+	out = plistBundleVerRe.ReplaceAll(out, []byte("${1}"+v+"${2}"))
+	return out
 }
 
 // removeReplaced deletes the file an update left behind once the old process,

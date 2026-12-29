@@ -40,12 +40,16 @@ func usageColor(pct, threshold float64) color.RGBA {
 
 // trayIcon returns the icon in the format the platform tray expects.
 func trayIcon(pct, threshold float64) []byte {
-	img := drawIcon(pct, threshold)
 	if runtime.GOOS == "windows" {
-		return encodeICO(img)
+		return encodeICO(drawIconSize(pct, threshold, 32))
+	}
+	size := 32
+	if runtime.GOOS == "darwin" {
+		// 22pt @2x Retina menu bar icon.
+		size = 44
 	}
 	var buf bytes.Buffer
-	_ = png.Encode(&buf, img)
+	_ = png.Encode(&buf, drawIconSize(pct, threshold, size))
 	return buf.Bytes()
 }
 
@@ -55,10 +59,14 @@ func roundedRectSDF(px, py, halfSize, radius float64) float64 {
 	return math.Hypot(math.Max(qx, 0), math.Max(qy, 0)) + math.Min(math.Max(qx, qy), 0) - radius
 }
 
-// drawIcon draws the rounded badge, usage ring, and center switch mark.
+// drawIcon draws the 32x32 rounded badge, usage ring, and center switch mark.
 // pct < 0 means usage is unknown.
 func drawIcon(pct, threshold float64) *image.NRGBA {
-	const size, samples = 32, 4
+	return drawIconSize(pct, threshold, 32)
+}
+
+func drawIconSize(pct, threshold float64, size int) *image.NRGBA {
+	const samples = 4
 	img := image.NewNRGBA(image.Rect(0, 0, size, size))
 	fill := colorUnknown
 	if pct >= 0 {
@@ -66,13 +74,14 @@ func drawIcon(pct, threshold float64) *image.NRGBA {
 	}
 	frac := math.Min(math.Max(pct, 0), 100) / 100
 	c := float64(size) / 2
+	scale := 32.0 / float64(size)
 	for y := 0; y < size; y++ {
 		for x := 0; x < size; x++ {
 			var r, g, b, a float64
 			for sy := 0; sy < samples; sy++ {
 				for sx := 0; sx < samples; sx++ {
-					px := float64(x) + (float64(sx)+0.5)/samples - c
-					py := float64(y) + (float64(sy)+0.5)/samples - c
+					px := (float64(x) + (float64(sx)+0.5)/samples - c) * scale
+					py := (float64(y) + (float64(sy)+0.5)/samples - c) * scale
 					sdf := roundedRectSDF(px, py, 15.0, 6.5)
 					if sdf > 0 {
 						continue

@@ -277,22 +277,77 @@ func TestParseThreshold(t *testing.T) {
 	}
 }
 
-func TestThresholdPageInsertsRequest(t *testing.T) {
-	page, err := fillPage(thresholdPage, thresholdRequest{Threshold: 72, Presets: thresholds, Headroom: autoHeadroom, Lang: "en"})
+func TestSettingsPageInsertsRequest(t *testing.T) {
+	page, err := fillPage(settingsPage, settingsRequest{Threshold: 72, Presets: thresholds, Headroom: autoHeadroom, Lang: "en", Version: "0.8.0"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if want := `const data = {"threshold":72,"presets":[90,94,96,98],"headroom":10,"lang":"en"};`; !strings.Contains(page, want) {
+	if want := `"threshold":72,"presets":[90,94,96,98],"headroom":10`; !strings.Contains(page, want) {
 		t.Fatalf("request not inserted in place of the sample data")
 	}
 }
 
-func TestCustomLabel(t *testing.T) {
-	if got, want := customLabel(96), "Custom…"; got != want {
-		t.Errorf("got %q, want %q", got, want)
+func TestAccountAliasAndFindAndRemove(t *testing.T) {
+	dir := t.TempDir()
+	s := newSwitcher(dir)
+	s.st.Accounts = []*Account{
+		{UUID: "11111111-aaaa", Name: "Alex", Email: "work@example.com", Plan: "Max"},
+		{UUID: "22222222-bbbb", Name: "Alex", Email: "home@example.com", Plan: "Pro"},
 	}
-	if got, want := customLabel(85), "Custom (85%)…"; got != want {
-		t.Errorf("got %q, want %q", got, want)
+	s.active = "11111111-aaaa"
+	write(t, filepath.Join(s.profileDir("22222222-bbbb"), "config.json"), "{}")
+
+	langChanged := s.applySettings(settingsResult{
+		AutoSwitch:  true,
+		SpendWeekly: true,
+		Threshold:   90,
+		Language:    "uk",
+		Aliases:     map[string]string{"11111111-aaaa": "Work", "22222222-bbbb": "Personal"},
+	})
+	if !langChanged {
+		t.Fatal("expected langChanged=true")
+	}
+	if got := s.account("11111111-aaaa").label(); got != "Work (Max)" {
+		t.Fatalf("label = %q, want Work (Max)", got)
+	}
+	if a, err := s.findAccount("Work"); err != nil || a.UUID != "11111111-aaaa" {
+		t.Fatalf("findAccount(Work) = (%v, %v)", a, err)
+	}
+	if a, err := s.findAccount("home@example.com"); err != nil || a.UUID != "22222222-bbbb" {
+		t.Fatalf("findAccount(email) = (%v, %v)", a, err)
+	}
+	if a, err := s.findAccount("22222222"); err != nil || a.UUID != "22222222-bbbb" {
+		t.Fatalf("findAccount(prefix) = (%v, %v)", a, err)
+	}
+
+	// Active account cannot be removed through applySettings; inactive one is removed with its profile.
+	s.applySettings(settingsResult{
+		Threshold: 90,
+		Language:  "uk",
+		Removed:   []string{"11111111-aaaa", "22222222-bbbb"},
+	})
+	if s.account("11111111-aaaa") == nil {
+		t.Fatal("active account was removed")
+	}
+	if s.account("22222222-bbbb") != nil {
+		t.Fatal("inactive account was not removed")
+	}
+	if _, err := os.Stat(s.profileDir("22222222-bbbb")); !os.IsNotExist(err) {
+		t.Fatal("removed account profile directory still exists")
+	}
+	// Restore global language after test.
+	language = "en"
+}
+
+func TestUsageTextStaleAndTokenExpired(t *testing.T) {
+	now := time.Date(2026, 10, 6, 12, 0, 0, 0, time.Local)
+	a := Account{Usage: &Usage{Session: 10, Weekly: 20, CheckedAt: now.Add(-2 * time.Hour)}}
+	if got := usageText(a, 96, now); !strings.HasSuffix(got, " (stale)") {
+		t.Fatalf("stale usage = %q, want (stale) suffix", got)
+	}
+	a.TokenExpired = true
+	if got := usageText(a, 96, now); !strings.HasSuffix(got, " (token expired)") {
+		t.Fatalf("expired usage = %q, want (token expired) suffix", got)
 	}
 }
 
@@ -454,8 +509,12 @@ func TestLastChatWrite(t *testing.T) {
 
 func TestCookieFilesFollowAppLayout(t *testing.T) {
 	d := desktop{dir: t.TempDir()}
-	if got, want := d.cookieFiles()[0], filepath.Join(d.dir, "Cookies"); got != want {
+	files := d.cookieFiles()
+	if got, want := files[0], filepath.Join(d.dir, "Cookies"); got != want {
 		t.Fatalf("without Network/: %q, want %q", got, want)
+	}
+	if len(files) != 4 || filepath.Base(files[2]) != "Cookies-wal" || filepath.Base(files[3]) != "Cookies-shm" {
+		t.Fatalf("cookieFiles = %v, want Cookies, Cookies-journal, Cookies-wal, Cookies-shm", files)
 	}
 	if err := os.Mkdir(filepath.Join(d.dir, "Network"), 0o700); err != nil {
 		t.Fatal(err)
@@ -484,6 +543,7 @@ func TestNewSwitcherCorruptStateBackedUp(t *testing.T) {
 func TestSwitcherDrainWaitsForBusy(t *testing.T) {
 	s := newSwitcher(t.TempDir())
 	s.busy.Store(true)
+	s.updating.Store(true)
 	done := make(chan struct{})
 	go func() {
 		s.drain()
@@ -497,8 +557,14 @@ func TestSwitcherDrainWaitsForBusy(t *testing.T) {
 	s.busy.Store(false)
 	select {
 	case <-done:
+		t.Fatal("drain returned while updating")
+	case <-time.After(50 * time.Millisecond):
+	}
+	s.updating.Store(false)
+	select {
+	case <-done:
 	case <-time.After(time.Second):
-		t.Fatal("drain did not return after busy cleared")
+		t.Fatal("drain did not return after busy and updating cleared")
 	}
 	if !s.busy.Load() {
 		t.Fatal("drain did not hold busy lock")

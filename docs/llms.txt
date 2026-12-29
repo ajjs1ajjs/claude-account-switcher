@@ -11,15 +11,15 @@ It switches the Claude desktop app (including the Microsoft Store version on Win
 - [README](https://github.com/ajjs1ajjs/claude-account-switcher#readme): what it does, install, first run, auto-switch rules, which files it touches
 - [FAQ](https://github.com/ajjs1ajjs/claude-account-switcher#faq): common questions in short form
 - [README in Simplified Chinese](https://github.com/ajjs1ajjs/claude-account-switcher/blob/main/README.zh-CN.md): 简体中文说明
-- [Releases](https://github.com/ajjs1ajjs/claude-account-switcher/releases/latest): Windows .exe and macOS universal binary, each with a .sha256
+- [Releases](https://github.com/ajjs1ajjs/claude-account-switcher/releases/latest): Windows .exe, macOS .dmg, and macOS universal binary, each with a .sha256
 
 ## Facts
 
 - License: Apache 2.0
 - Written in Go, one file, no installer, no runtime
 - Tokens stay encrypted as Claude stored them and are only sent to api.anthropic.com; the only other request is an optional daily GitHub check for a new version or manual "Check for updates"
-- Minimal tray menu: accounts with live usage, Add account…, Start at login, Check for updates, Quit
-- Optional auto-switch via `autoSwitch`, `spendWeekly`, and `threshold` in `state.json`
+- Minimal tray menu: accounts with live usage, Add account…, Refresh usage, Settings…, Start at login, Check for updates, Quit
+- Built-in Settings dialog for auto-switch, spend-weekly, custom threshold, account aliases/removal, language, and quick access to data folder & log
 - After a switch, asks which Claude Code chats that were mid-reply should continue, and Claude picks them up on the new account
-- Menu and windows in English or Simplified Chinese, following the system display language
-- Command line: `claude-account-switcher -status` prints every account's usage; `claude-account-switcher -version` prints the version
+- Menu and windows in English, Simplified Chinese, or Ukrainian, following the system display language
+- Command line: `claude-account-switcher -status [-json]`, `-switch <account>`, and `-version`

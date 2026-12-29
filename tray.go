@@ -21,8 +21,11 @@ type tray struct {
 	update      *systray.MenuItem
 	accounts    [maxAccounts]*systray.MenuItem
 	add         *systray.MenuItem
+	refresh     *systray.MenuItem
+	settings    *systray.MenuItem
 	autostart   *systray.MenuItem
 	checkUpdate *systray.MenuItem
+	quit        *systray.MenuItem
 	lastIcon    string
 	updates     chan struct{}
 }
@@ -43,9 +46,13 @@ func (t *tray) onReady() {
 	systray.AddSeparator()
 	t.add = systray.AddMenuItem(tr("Add account…", "添加账号…"),
 		tr("Restart Claude on its sign-in screen, your current account is kept", "重启 Claude 并打开登录页面，当前账号会保留"))
+	t.refresh = systray.AddMenuItem(tr("Refresh usage", "刷新用量"),
+		tr("Refresh usage and profile info now", "立即刷新用量和账号信息"))
+	t.settings = systray.AddMenuItem(tr("Settings…", "设置…"),
+		tr("Configure auto-switch, language, and saved accounts", "配置自动切换、语言和已保存账号"))
 	systray.AddSeparator()
-	// Rewriting an enabled entry keeps its path current and adds the Task
-	// Manager record that entries from before v0.1.2 are missing.
+	// Rewriting an enabled entry keeps its path current, migrates legacy
+	// upstream autostart entries, and adds the Windows Task Manager record.
 	if autostartEnabled() {
 		if err := setAutostart(true); err != nil {
 			log.Printf("refresh start at login: %v", err)
@@ -53,7 +60,7 @@ func (t *tray) onReady() {
 	}
 	t.autostart = systray.AddMenuItemCheckbox(tr("Start at login", "开机时启动"), "", autostartEnabled())
 	t.checkUpdate = systray.AddMenuItem(tr("Check for updates", "检查更新"), tr("Check for a new release on GitHub", "检查 GitHub 上是否有新版本"))
-	quit := systray.AddMenuItem(tr("Quit", "退出"), "")
+	t.quit = systray.AddMenuItem(tr("Quit", "退出"), "")
 
 	for i, item := range t.accounts {
 		go func() {
@@ -71,6 +78,22 @@ func (t *tray) onReady() {
 			select {
 			case <-t.add.ClickedCh:
 				go t.s.run(tr("Add account", "添加账号"), t.s.addAccount)
+			case <-t.refresh.ClickedCh:
+				go t.s.refreshNow(context.Background())
+			case <-t.settings.ClickedCh:
+				go func() {
+					langChanged, err := t.s.openSettings()
+					if err != nil {
+						msg := tr("Could not open Settings: ", "无法打开设置：") + err.Error()
+						t.s.setStatus(msg)
+						t.s.clearStatusLater(6*time.Second, msg)
+						return
+					}
+					if langChanged {
+						t.applyLocale()
+					}
+					t.s.onChange()
+				}()
 			case <-t.autostart.ClickedCh:
 				if err := setAutostart(!t.autostart.Checked()); err != nil {
 					t.s.setStatus(tr("Start at login: ", "开机时启动：") + err.Error())
@@ -82,8 +105,8 @@ func (t *tray) onReady() {
 				}
 			case <-t.checkUpdate.ClickedCh:
 				go t.s.checkUpdateNow(context.Background())
-			case <-quit.ClickedCh:
-				quit.Disable()
+			case <-t.quit.ClickedCh:
+				t.quit.Disable()
 				go func() {
 					t.s.drain()
 					systray.Quit()
@@ -108,6 +131,23 @@ func (t *tray) onReady() {
 	t.s.onChange()
 	go t.loop()
 	go t.updateLoop()
+}
+
+func (t *tray) applyLocale() {
+	t.update.SetTooltip(tr("Download the new version and restart on it", "下载新版本并以新版本重启"))
+	for _, item := range t.accounts {
+		item.SetTooltip(tr("Switch the Claude app to this account", "将 Claude 切换到此账号"))
+	}
+	t.add.SetTitle(tr("Add account…", "添加账号…"))
+	t.add.SetTooltip(tr("Restart Claude on its sign-in screen, your current account is kept", "重启 Claude 并打开登录页面，当前账号会保留"))
+	t.refresh.SetTitle(tr("Refresh usage", "刷新用量"))
+	t.refresh.SetTooltip(tr("Refresh usage and profile info now", "立即刷新用量和账号信息"))
+	t.settings.SetTitle(tr("Settings…", "设置…"))
+	t.settings.SetTooltip(tr("Configure auto-switch, language, and saved accounts", "配置自动切换、语言和已保存账号"))
+	t.autostart.SetTitle(tr("Start at login", "开机时启动"))
+	t.checkUpdate.SetTitle(tr("Check for updates", "检查更新"))
+	t.checkUpdate.SetTooltip(tr("Check for a new release on GitHub", "检查 GitHub 上是否有新版本"))
+	t.quit.SetTitle(tr("Quit", "退出"))
 }
 
 // loop runs refresh every few seconds while a new sign-in is expected,
@@ -193,7 +233,7 @@ func (t *tray) render() {
 		if a.UUID == snap.Active {
 			tip = a.label() + "\n" + detail
 			if a.Usage != nil {
-				activePct = a.Usage.current(now).Session
+				activePct = a.Usage.current(now).peak()
 			}
 		}
 	}
@@ -202,8 +242,14 @@ func (t *tray) render() {
 
 	if snap.Busy {
 		t.add.Disable()
+		t.refresh.Disable()
 	} else {
 		t.add.Enable()
+		if snap.Refreshing {
+			t.refresh.Disable()
+		} else {
+			t.refresh.Enable()
+		}
 	}
 }
 
@@ -221,6 +267,9 @@ func usageText(a Account, threshold float64, now time.Time) string {
 		return a.Problem
 	}
 	if a.Usage == nil {
+		if a.TokenExpired {
+			return tr("usage unknown", "用量未知") + tr(" (token expired)", "（令牌已过期）")
+		}
 		return tr("usage unknown", "用量未知")
 	}
 	u := a.Usage.current(now)
@@ -228,7 +277,14 @@ func usageText(a Account, threshold float64, now time.Time) string {
 	parts[0] += resetPart(u.Session, u.SessionReset, threshold, now)
 	// The weekly reset is always shown: it decides how much of the week is left to use.
 	parts[1] += resetPart(u.Weekly, u.WeeklyReset, threshold, now)
-	return strings.Join(parts, " · ")
+	text := strings.Join(parts, " · ")
+	switch {
+	case a.TokenExpired:
+		text += tr(" (token expired)", "（令牌已过期）")
+	case !a.Usage.CheckedAt.IsZero() && now.Sub(a.Usage.CheckedAt) > idleFresh:
+		text += tr(" (stale)", "（数据较旧）")
+	}
+	return text
 }
 
 // resetPart says when a limit resets: "until" once it is at the threshold,
@@ -243,7 +299,11 @@ func resetPart(pct float64, at time.Time, threshold float64, now time.Time) stri
 	return fmt.Sprintf(tr(", resets %s", "，%s 重置"), resetText(at, now))
 }
 
-var weekdays = [...]string{"周日", "周一", "周二", "周三", "周四", "周五", "周六"}
+var (
+	weekdaysZH = [...]string{"周日", "周一", "周二", "周三", "周四", "周五", "周六"}
+	weekdaysUK = [...]string{"Нд", "Пн", "Вт", "Ср", "Чт", "Пт", "Сб"}
+	monthsUK   = [...]string{"", "січ", "лют", "бер", "кві", "тра", "чер", "лип", "сер", "вер", "жов", "лис", "гру"}
+)
 
 func resetText(at, now time.Time) string {
 	at, now = at.Local(), now.Local()
@@ -251,10 +311,24 @@ func resetText(at, now time.Time) string {
 	case at.YearDay() == now.YearDay() && at.Year() == now.Year():
 		return at.Format("15:04")
 	case at.Sub(now) < 6*24*time.Hour:
-		return tr(at.Format("Mon 15:04"), weekdays[at.Weekday()]+" "+at.Format("15:04"))
+		switch language {
+		case "zh-CN":
+			return weekdaysZH[at.Weekday()] + " " + at.Format("15:04")
+		case "uk":
+			return weekdaysUK[at.Weekday()] + " " + at.Format("15:04")
+		default:
+			return at.Format("Mon 15:04")
+		}
 	}
 	// A weekday alone would read as today for a reset a week out.
-	return tr(at.Format("Mon 2 Jan 15:04"), at.Format("1月2日 ")+weekdays[at.Weekday()]+" "+at.Format("15:04"))
+	switch language {
+	case "zh-CN":
+		return at.Format("1月2日 ") + weekdaysZH[at.Weekday()] + " " + at.Format("15:04")
+	case "uk":
+		return fmt.Sprintf("%s %d %s %s", weekdaysUK[at.Weekday()], at.Day(), monthsUK[at.Month()], at.Format("15:04"))
+	default:
+		return at.Format("Mon 2 Jan 15:04")
+	}
 }
 
 func (t *tray) setIcon(pct, threshold float64) {

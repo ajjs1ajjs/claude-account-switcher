@@ -3,6 +3,7 @@ package main
 import (
 	_ "embed"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log"
 	"os"
@@ -40,14 +41,23 @@ func chooseResume(account string, chats []cutChat, wait time.Duration) []bool {
 		req.Chats = append(req.Chats, resumeChat{Title: c.title, Folder: c.folder})
 		titles[i] = c.title
 	}
-	// The page counts down by itself.
-	out, err := askInDialogProcess(resumeFlag, req, wait+time.Minute)
+	// The page counts down by itself unless the user pauses it to pick chats;
+	// keep a generous ceiling and never pop up a second dialog on timeout.
+	out, err := askInDialogProcess(resumeFlag, req, wait+15*time.Minute)
 	if err == nil {
 		var keep []bool
 		if json.Unmarshal(out, &keep) == nil && len(keep) == len(req.Chats) {
 			return keep
 		}
 		err = fmt.Errorf("unexpected answer %q", out)
+	}
+	if errors.Is(err, errDialogTimeout) {
+		log.Printf("resume dialog timed out, continuing all %d chats", len(chats))
+		keep := make([]bool, len(chats))
+		for i := range keep {
+			keep[i] = true
+		}
+		return keep
 	}
 	log.Printf("resume dialog: %v, using the plain one", err)
 	return nativeResume(titles, wait)

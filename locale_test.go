@@ -14,12 +14,20 @@ func inChinese(t *testing.T) {
 	t.Cleanup(func() { language = old })
 }
 
+func inUkrainian(t *testing.T) {
+	t.Helper()
+	old := language
+	language = "uk"
+	t.Cleanup(func() { language = old })
+}
+
 func TestLanguageFor(t *testing.T) {
 	for tag, want := range map[string]string{
 		"zh-CN": "zh-CN", "zh-Hans-CN": "zh-CN", "zh-Hans": "zh-CN", "zh_CN.UTF-8": "zh-CN",
 		"zh": "zh-CN", "zh-SG": "zh-CN",
 		"zh-TW": "", "zh-HK": "", "zh-Hant-TW": "", "de-DE": "", "": "",
 		"en-US": "en", "en": "en", "EN_gb": "en",
+		"uk": "uk", "uk-UA": "uk", "uk_UA.UTF-8": "uk",
 	} {
 		if got := languageFor(tag); got != want {
 			t.Errorf("languageFor(%q) = %q, want %q", tag, got, want)
@@ -34,11 +42,13 @@ func TestChooseLanguage(t *testing.T) {
 		want    string
 	}{
 		{"", []string{"zh-CN", "en-US"}, "zh-CN"},
+		{"", []string{"uk-UA", "en-US"}, "uk"},
 		{"", []string{"en-US", "zh-CN"}, "en"},
 		{"", []string{"zh-TW"}, "en"},
 		{"", nil, "en"},
 		{"en", []string{"zh-CN"}, "en"},
 		{"zh-CN", []string{"de-DE"}, "zh-CN"},
+		{"uk", []string{"en-US"}, "uk"},
 		{"klingon", []string{"zh-Hans-CN"}, "zh-CN"},
 	} {
 		if got := chooseLanguage(tc.setting, tc.system); got != tc.want {
@@ -73,6 +83,18 @@ func TestUsageTextChinese(t *testing.T) {
 	}
 }
 
+func TestUsageTextUkrainian(t *testing.T) {
+	inUkrainian(t)
+	now := time.Date(2026, 10, 6, 12, 0, 0, 0, time.Local)
+	a := Account{Usage: &Usage{Session: 97, SessionReset: now.Add(time.Hour), Weekly: 40, WeeklyReset: now.Add(48 * time.Hour)}}
+	if got, want := usageText(a, 96, now), "5год 97% до 13:00 · тиж 40%, скидання Чт 12:00"; got != want {
+		t.Fatalf("got %q, want %q", got, want)
+	}
+	if got, want := usageText(Account{Problem: signedOut}, 96, now), "сесія завершена, додайте знову"; got != want {
+		t.Fatalf("got %q, want %q", got, want)
+	}
+}
+
 func TestAutoNoteChinese(t *testing.T) {
 	inChinese(t)
 	now := time.Date(2026, 10, 7, 9, 0, 0, 0, time.Local)
@@ -85,24 +107,14 @@ func TestAutoNoteChinese(t *testing.T) {
 	}
 }
 
-func TestCustomLabelChinese(t *testing.T) {
-	inChinese(t)
-	if got := customLabel(96); got != "自定义…" {
-		t.Fatalf("got %q", got)
-	}
-	if got := customLabel(85); got != "自定义（85%）…" {
-		t.Fatalf("got %q", got)
-	}
-}
-
 // The dialog pages get the language with their data.
 func TestDialogRequestsCarryLanguage(t *testing.T) {
 	inChinese(t)
-	page, err := fillPage(thresholdPage, thresholdRequest{Threshold: 85, Presets: thresholds, Lang: language})
+	page, err := fillPage(settingsPage, settingsRequest{Threshold: 85, Presets: thresholds, Lang: language})
 	if err != nil {
 		t.Fatal(err)
 	}
 	if !strings.Contains(page, `"lang":"zh-CN"`) {
-		t.Fatal("threshold page lacks the language")
+		t.Fatal("settings page lacks the language")
 	}
 }

@@ -47,7 +47,7 @@ body:
     attributes:
       label: Switcher version
       description: The first line of `switcher.log` names it (or run `-version`).
-      placeholder: "0.5.0"
+      placeholder: "0.8.0"
     validations:
       required: true
   - type: textarea

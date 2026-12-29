@@ -137,7 +137,7 @@
       </svg>
     </div>
     <div>
-      <h1 data-zh="继续你的聊天？">Continue your chats?</h1>
+      <h1 data-zh="继续你的聊天？" data-uk="Продовжити чати?">Continue your chats?</h1>
       <p id="lead"></p>
     </div>
   </header>
@@ -154,7 +154,7 @@
       <span class="left" id="left"></span>
     </div>
     <div class="actions">
-      <button class="btn secondary" id="skip" type="button" data-zh="不继续">Don't continue</button>
+      <button class="btn secondary" id="skip" type="button" data-zh="不继续" data-uk="Не продовжувати">Don't continue</button>
       <button class="btn primary" id="go" type="button"></button>
     </div>
   </footer>
@@ -174,25 +174,26 @@
 <script>
 const data = /*DATA*/{"account":"Senior Claus (Pro)","wait":30,"chats":[{"title":"Stripe-Zahlung und Validierung","folder":"Trilluminati"},{"title":"Fix the login bug & add tests","folder":"ClaudeAccountSwitcher"}],"lang":"en"};
 const $ = id => document.getElementById(id);
-const zh = data.lang === "zh-CN";
-const t = (en, cn) => (zh ? cn : en);
-if (zh) {
-  document.documentElement.lang = "zh-CN";
-  document.querySelectorAll("[data-zh]").forEach(el => { el.textContent = el.dataset.zh; });
-  document.querySelectorAll("[data-zh-label]").forEach(el => { el.setAttribute("aria-label", el.dataset.zhLabel); });
+const lang = data.lang === "zh-CN" || data.lang === "uk" ? data.lang : "en";
+const t = (en, cn, uk) => (lang === "zh-CN" ? cn : lang === "uk" ? uk : en);
+if (lang !== "en") {
+  document.documentElement.lang = lang;
+  const attr = lang === "zh-CN" ? "zh" : "uk";
+  document.querySelectorAll(`[data-${attr}]`).forEach(el => { el.textContent = el.dataset[attr]; });
+  document.querySelectorAll(`[data-${attr}-label]`).forEach(el => { el.setAttribute("aria-label", el.dataset[attr + "Label"]); });
 }
 const send = (name, arg) => (typeof window[name] === "function" ? window[name](arg) : console.log(name, arg));
 
 const lead = $("lead");
 lead.append(data.account
-  ? t("These chats were working when Claude closed to switch to ", "Claude 为切换到 ")
-  : t("These chats were working when Claude closed. ", "Claude 关闭时这些聊天正在进行中。"));
+  ? t("These chats were working when Claude closed to switch to ", "Claude 为切换到 ", "Ці чати працювали, коли Claude закрився для перемикання на ")
+  : t("These chats were working when Claude closed. ", "Claude 关闭时这些聊天正在进行中。", "Ці чати працювали, коли Claude закрився. "));
 if (data.account) {
   const b = document.createElement("b");
   b.textContent = data.account;
-  lead.append(b, t(". ", " 而关闭时，这些聊天正在进行中。"));
+  lead.append(b, t(". ", " 而关闭时，这些聊天正在进行中。", ". "));
 }
-lead.append(t("Checked chats pick up where they left off.", "勾选的聊天会从中断处继续。"));
+lead.append(t("Checked chats pick up where they left off.", "勾选的聊天会从中断处继续。", "Позначені чати продовжаться з місця зупинки."));
 
 const boxes = data.chats.map((chat, i) => {
   const row = $("row").content.firstElementChild.cloneNode(true);
@@ -210,9 +211,13 @@ const boxes = data.chats.map((chat, i) => {
 
 function update() {
   const n = boxes.filter(b => b.checked).length;
-  $("count").textContent = t(`${n} of ${boxes.length} selected`, `已选 ${n} / ${boxes.length}`);
-  $("toggle").textContent = n === boxes.length ? t("Select none", "全不选") : t("Select all", "全选");
-  $("go").textContent = n === 0 ? t("Continue", "继续") : n === 1 ? t("Continue 1 chat", "继续 1 个聊天") : t(`Continue ${n} chats`, `继续 ${n} 个聊天`);
+  $("count").textContent = t(`${n} of ${boxes.length} selected`, `已选 ${n} / ${boxes.length}`, `Вибрано ${n} із ${boxes.length}`);
+  $("toggle").textContent = n === boxes.length ? t("Select none", "全不选", "Зняти все") : t("Select all", "全选", "Вибрати все");
+  $("go").textContent = n === 0
+    ? t("Continue", "继续", "Продовжити")
+    : n === 1
+      ? t("Continue 1 chat", "继续 1 个聊天", "Продовжити 1 чат")
+      : t(`Continue ${n} chats`, `继续 ${n} 个聊天`, `Продовжити (${n})`);
   $("go").disabled = n === 0;
 }
 
@@ -241,17 +246,17 @@ const ends = Date.now() + data.wait * 1000;
 const tick = setInterval(() => {
   const ms = Math.max(0, ends - Date.now());
   $("fill").style.width = (ms / (data.wait * 1000)) * 100 + "%";
-  $("left").textContent = t(`Continuing in ${Math.ceil(ms / 1000)} s`, `${Math.ceil(ms / 1000)} 秒后继续`);
+  $("left").textContent = t(`Continuing in ${Math.ceil(ms / 1000)} s`, `${Math.ceil(ms / 1000)} 秒后继续`, `Продовження через ${Math.ceil(ms / 1000)} с`);
   if (ms === 0) finish(boxes.map(b => b.checked));
 }, 100);
-$("left").textContent = t(`Continuing in ${data.wait} s`, `${data.wait} 秒后继续`);
+$("left").textContent = t(`Continuing in ${data.wait} s`, `${data.wait} 秒后继续`, `Продовження через ${data.wait} с`);
 
 // Someone choosing gets all the time they need.
 function pause() {
   if ($("timer").classList.contains("paused")) return;
   clearInterval(tick);
   $("timer").classList.add("paused");
-  $("left").textContent = t("Waiting for you", "等你选择");
+  $("left").textContent = t("Waiting for you", "等你选择", "Очікую на ваш вибір");
 }
 
 update();

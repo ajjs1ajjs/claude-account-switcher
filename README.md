@@ -54,11 +54,11 @@ Three of those four steps are pure overhead, and the fourth is a guess.
 
 **Picks up where Claude stopped.** A switch restarts Claude, and a chat that was working at that moment would just stand still. The switcher notices which chats were in the middle of a reply and asks in a small window which of them should go on. Claude then continues the checked ones on the new account by itself.
 
-**Shows usage for all accounts at once.** 5-hour and weekly usage for every saved account, live, with when each limit resets. A future 5-hour reset is shown even below the switch threshold, for example `5h 20%, resets 21:20`. At or above the threshold it reads `5h 98% until 21:20`. Times use a 24-hour clock in your local timezone. The tray icon is a ring that fills with the active account's 5-hour usage: green, orange from 75%, red at your switch threshold.
+**Shows usage for all accounts at once.** 5-hour and weekly usage for every saved account, live, with when each limit resets. A future 5-hour reset is shown even below the switch threshold, for example `5h 20%, resets 21:20`. At or above the threshold it reads `5h 98% until 21:20`. Stale or token-expired accounts are clearly flagged, and **Refresh usage** forces an immediate check. Times use a 24-hour clock in your local timezone. The tray icon is a ring that fills with the active account's peak (5-hour or weekly) usage: green, orange from 75%, red at your switch threshold.
 
-**Can switch on its own.** Off by default. Turn on `"autoSwitch": true` in `state.json` and the switcher moves Claude to the account with the most room left once the active one passes 96% (or any `"threshold"` from `1` to `99` set in `state.json`). Setting `"spendWeekly": true` moves it to an account whose weekly limit is about to reset mostly unused, so that usage is not lost.
+**Can switch on its own.** Off by default. Open **Settings…** in the tray menu (or edit `state.json`) to enable auto-switching once the active account passes 96% (or any threshold from `1` to `99`), enable spending expiring weekly limits, rename accounts with custom aliases, remove accounts, or pick a UI language.
 
-**Speaks Chinese.** When Windows or macOS shows Simplified Chinese first, the menu and windows are in Chinese too. See [Language](#language).
+**Speaks English, Simplified Chinese, and Ukrainian.** Follows your system's first display language (`en`, `zh-CN`, or `uk`), or pick one anytime in **Settings…**. See [Language](#language).
 
 ## Measured
 
@@ -108,7 +108,7 @@ From then on, click an account to switch.
 
 ## Auto-switch
 
-Auto-switch options are off by default and configured in `state.json` in the data folder (`~/.claude-account-switcher` or `%USERPROFILE%\.claude-account-switcher`) to keep the tray menu minimal:
+Auto-switch options are off by default and can be configured from **Settings…** in the tray menu (or in `state.json` in the data folder `~/.claude-account-switcher` / `%USERPROFILE%\.claude-account-switcher`):
 
 - `"autoSwitch": true` moves Claude to the account with the most room left once the active one is nearly full (at `"threshold"`, default `96`).
 - `"spendWeekly": true` moves Claude to an account whose weekly limit resets soon with most of it unused, so that usage is not lost.
@@ -229,23 +229,25 @@ Before each switch, `config.json` and the cookie store are backed up. The last 1
 | Saved sign-ins, state, backups, log | `~/.claude-account-switcher` (`%USERPROFILE%\.claude-account-switcher` on Windows). On Windows, `webview` in there is the WebView2 profile of the window that asks which chats continue |
 | Tokens | Stored exactly as Claude encrypted them. Never written in plain text, never sent anywhere but `api.anthropic.com` |
 | Network | `api.anthropic.com` for profiles and usage. `api.github.com` once a day (or when clicking **Check for updates**) for the latest version number, automatic checks off with `"noUpdateCheck": true` in `state.json`. `github.com` only when you click to update |
-| Remove an account | Quit the switcher, delete its folder under `accounts/` and its entry in `state.json` |
+| Remove an account | Open **Settings…** and click **Remove** next to an inactive account (or quit and remove its folder under `accounts/` and entry in `state.json`) |
 | Uninstall | Turn off **Start at login**, quit, delete the binary and the data folder |
 
 ## Language
 
-The menu and windows follow the first display language of the system: Simplified Chinese (zh-CN, zh-SG, zh-Hans) gets Chinese, everything else English. The log stays in English.
+The menu and windows follow the first display language of the system: Simplified Chinese (`zh-CN`, `zh-SG`, `zh-Hans`), Ukrainian (`uk`, `uk-UA`), or English. The log stays in English.
 
-To pick one for good, quit the switcher, add `"language": "zh-CN"` or `"language": "en"` to `state.json` in the data folder and start it again. It survives updates and the start at login.
+To pick one for good, choose it in **Settings…** (or set `"language": "en"`, `"zh-CN"`, or `"uk"` in `state.json`). It survives updates and start at login.
 
 ## Command line
 
 ```
 claude-account-switcher -status
+claude-account-switcher -status -json
+claude-account-switcher -switch <uuid|email|alias|name>
 claude-account-switcher -version
 ```
 
-`-status` prints every saved account with its usage and exits. `-version` prints the current version and exits.
+`-status` prints every saved account with its usage and exits (`-json` emits machine-readable JSON for status bars and scripts). `-switch` switches Claude Desktop to the matching account and exits. `-version` prints the current version and exits.
 
 ## Build
 

@@ -157,12 +157,12 @@ func fetchUsage(ctx context.Context, token string) (*Usage, error) {
 // accessToken decrypts a saved oauth:tokenCacheV2 value and returns an
 // unexpired token of the account that may read its profile and usage.
 // Cache keys look like "acct:<account>|<client>:<org>:<audience>:<scopes>".
-func accessToken(cacheValue, account string) (string, error) {
+func accessToken(ctx context.Context, cacheValue, account string) (string, error) {
 	data, err := base64.StdEncoding.DecodeString(cacheValue)
 	if err != nil {
 		return "", err
 	}
-	plain, err := decryptValue(data)
+	plain, err := decryptValue(ctx, data)
 	if err != nil {
 		return "", err
 	}

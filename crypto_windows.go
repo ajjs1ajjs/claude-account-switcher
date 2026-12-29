@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"crypto/aes"
 	"crypto/cipher"
 	"encoding/base64"
@@ -71,7 +72,7 @@ func loadAppKey(path string) ([]byte, error) {
 	return append([]byte(nil), unsafe.Slice(out.Data, out.Size)...), nil
 }
 
-func decryptValue(data []byte) ([]byte, error) {
+func decryptValue(_ context.Context, data []byte) ([]byte, error) {
 	if len(data) < 3+12+16 || string(data[:3]) != "v10" {
 		return nil, errors.New("unexpected encrypted value format")
 	}

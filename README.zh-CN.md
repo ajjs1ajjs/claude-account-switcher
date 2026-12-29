@@ -21,7 +21,7 @@
 **登录凭证保存在本机。** Token 保留 Claude 原有的加密形式，只会发送到 `api.anthropic.com`。
 
 [![下载 Windows 版](https://img.shields.io/badge/下载_Windows_版-.exe-2ea44f?style=for-the-badge)](https://github.com/ajjs1ajjs/claude-account-switcher/releases/latest/download/claude-account-switcher-windows-amd64.exe)
-[![下载 macOS 版](https://img.shields.io/badge/下载_macOS_版-universal-555555?style=for-the-badge)](https://github.com/ajjs1ajjs/claude-account-switcher/releases/latest/download/claude-account-switcher-macos)
+[![下载 macOS 版](https://img.shields.io/badge/下载_macOS_版-.dmg-555555?style=for-the-badge)](https://github.com/ajjs1ajjs/claude-account-switcher/releases/latest/download/claude-account-switcher-macos-arm64.dmg)
 
 <img src="assets/demo.gif" width="720" alt="演示：5 小时额度用完，从托盘选择另一个账号，Claude 以该账号重启，同一个聊天继续进行">
 
@@ -52,11 +52,11 @@
 
 **从 Claude 停下的地方继续。** 切换会重启 Claude，正在进行的聊天会停住。切换器会识别哪些聊天正在回复中，并在一个小窗口中询问哪些需要继续。Claude 随后会在新账号中自动继续勾选的聊天。
 
-**同时查看所有账号的用量。** 菜单实时显示每个已保存账号的 5 小时用量和每周用量，以及各自的重置时间，例如 `5小时 20%，21:20 重置`。达到切换阈值后显示为 `5小时 98%，21:20 才重置`。时间使用 24 小时制和本地时区。托盘圆环随当前账号的 5 小时用量填充：通常为绿色，达到 75% 时变橙色，达到切换阈值时变红色。
+**同时查看所有账号的用量。** 菜单实时显示每个已保存账号的 5 小时用量和每周用量，以及各自的重置时间，例如 `5小时 20%，21:20 重置`。达到切换阈值后显示为 `5小时 98%，21:20 才重置`。数据过期或令牌失效时会有明确提示，并可随时点击 **刷新用量** 立即更新。托盘圆环随当前账号的峰值用量（5 小时或每周较高者）填充：通常为绿色，达到 75% 时变橙色，达到切换阈值时变红色。
 
-**可选的自动切换。** 默认关闭。在 `state.json` 中设置 `"autoSwitch": true` 后，当前账号用量达到阈值（默认 `96`，可在 `state.json` 中将 `"threshold"` 设为 `1` 到 `99` 的整数）时，会自动切换到剩余额度最多的账号。设置 `"spendWeekly": true` 后，会切换到周额度即将重置、但大部分尚未使用的账号，避免这部分额度浪费。
+**可选的自动切换与设置窗口。** 默认关闭。可在托盘菜单点击 **设置…**（或编辑 `state.json`）配置自动切换阈值（`1`–`99`）、周额度消耗策略、账号别名、移除账号以及界面语言。
 
-**中文界面。** Windows 或 macOS 的首选显示语言为简体中文时，菜单和窗口自动显示中文。详见[界面语言](#界面语言)。
+**多语言界面。** 支持 English、简体中文与 Українська（乌克兰语），默认跟随系统首选语言，也可在 **设置…** 中手动切换。详见[界面语言](#界面语言)。
 
 ## 实测结果
 
@@ -74,7 +74,7 @@
 下载适合你系统的文件并运行即可，无需安装运行时。
 
 - **Windows 10/11：** 下载 [`claude-account-switcher-windows-amd64.exe`](https://github.com/ajjs1ajjs/claude-account-switcher/releases/latest/download/claude-account-switcher-windows-amd64.exe)。支持 Microsoft Store 版和直接下载安装的 Claude。
-- **macOS：** 下载 [`claude-account-switcher-macos`](https://github.com/ajjs1ajjs/claude-account-switcher/releases/latest/download/claude-account-switcher-macos)，同时支持 Apple Silicon 和 Intel。首次运行会询问一次是否允许读取钥匙串中的“Claude Safe Storage”，这是 Claude 加密登录凭证所用的密钥。macOS 版已通过 CI 构建，但尚未在真实 Mac 上测试，欢迎反馈。
+- **macOS：** 下载 [`claude-account-switcher-macos-arm64.dmg`](https://github.com/ajjs1ajjs/claude-account-switcher/releases/latest/download/claude-account-switcher-macos-arm64.dmg)（`.app` 安装包）或 [`claude-account-switcher-macos`](https://github.com/ajjs1ajjs/claude-account-switcher/releases/latest/download/claude-account-switcher-macos)（通用二进制文件）。首次运行会询问一次是否允许读取钥匙串中的“Claude Safe Storage”，这是 Claude 加密登录凭证所用的密钥。
 - **Linux：** 没有官方的 Claude 桌面应用，因此不支持。
 
 启动后可在菜单中开启 **开机时启动**。程序没有主窗口；Windows 用户请在任务栏右下角的托盘区域查找圆环图标，必要时展开隐藏的图标。
@@ -231,10 +231,12 @@ Claude 的数据目录因系统和安装方式而异：
 
 ```powershell
 claude-account-switcher -status
+claude-account-switcher -status -json
+claude-account-switcher -switch <uuid|email|alias|name>
 claude-account-switcher -version
 ```
 
-`-status` 打印所有已保存账号及其用量并退出；`-version` 打印当前版本号并退出。
+`-status` 打印所有已保存账号及其用量并退出（配合 `-json` 输出 JSON）；`-switch` 切换到匹配的账号并退出；`-version` 打印当前版本号并退出。
 
 ## 构建
 

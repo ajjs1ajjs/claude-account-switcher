@@ -266,6 +266,8 @@ func shellOpen(target string) { _ = start("explorer.exe", target) }
 // launch starts the switcher at exe on its own.
 func launch(exe string) error { return start(exe) }
 
+func updateAppBundle(string, string) error { return nil }
+
 // askToQuitOld tells the user to quit a switcher from before 0.3.3, which
 // holds the instance port without answering hello.
 func askToQuitOld() {

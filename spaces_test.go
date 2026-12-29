@@ -43,10 +43,13 @@ func TestSyncSpaces(t *testing.T) {
 		t.Fatalf("second sync wrote %d, want 0", n)
 	}
 
-	// A project deleted in b stays deleted.
+	// A project deleted in b stays deleted across subsequent switches.
 	write(t, filepath.Join(root, "b", "ob", "spaces.json"), `{"spaces":[]}`)
 	if n, _ := syncSpaces(root, "b", "ob", seen); n != 0 {
-		t.Fatalf("deleted projects came back, wrote %d", n)
+		t.Fatalf("deleted projects came back on first sync, wrote %d", n)
+	}
+	if n, _ := syncSpaces(root, "b", "ob", seen); n != 0 {
+		t.Fatalf("deleted projects came back on second sync, wrote %d", n)
 	}
 
 	// A brand new account gets the file.

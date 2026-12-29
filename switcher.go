@@ -8,6 +8,7 @@ import (
 	"log"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -15,17 +16,23 @@ import (
 
 // Account is a Claude account the switcher has seen signed in.
 type Account struct {
-	UUID    string `json:"uuid"`
-	Org     string `json:"org"`
-	Name    string `json:"name"`
-	Email   string `json:"email"`
-	Plan    string `json:"plan"`
-	Usage   *Usage `json:"usage,omitempty"`
-	Problem string `json:"problem,omitempty"`
+	UUID             string    `json:"uuid"`
+	Org              string    `json:"org"`
+	Name             string    `json:"name"`
+	Alias            string    `json:"alias,omitempty"`
+	Email            string    `json:"email"`
+	Plan             string    `json:"plan"`
+	Usage            *Usage    `json:"usage,omitempty"`
+	Problem          string    `json:"problem,omitempty"`
+	TokenExpired     bool      `json:"tokenExpired,omitempty"`
+	ProfileCheckedAt time.Time `json:"profileCheckedAt,omitempty"`
 }
 
 func (a *Account) label() string {
-	name := a.Name
+	name := strings.TrimSpace(a.Alias)
+	if name == "" {
+		name = a.Name
+	}
 	if name == "" {
 		name = a.Email
 	}
@@ -57,7 +64,7 @@ type State struct {
 	UpdateChecked time.Time `json:"updateChecked,omitempty"`
 	LatestVersion string    `json:"latestVersion,omitempty"`
 	UpdateRepo    string    `json:"updateRepo,omitempty"`
-	// Language is set by hand, "en" or "zh-CN", to override the system's.
+	// Language is set by hand, "en", "zh-CN", or "uk", to override the system's.
 	Language string `json:"language,omitempty"`
 }
 
@@ -99,9 +106,10 @@ const (
 	hotAt       = 85
 	idleEvery   = 10 * time.Minute
 	// Auto switch only trusts numbers this fresh.
-	activeFresh = 5 * time.Minute
-	idleFresh   = idleEvery + 5*time.Minute
-	maxBackoff  = 30 * time.Minute
+	activeFresh  = 5 * time.Minute
+	idleFresh    = idleEvery + 5*time.Minute
+	profileEvery = 24 * time.Hour
+	maxBackoff   = 30 * time.Minute
 )
 
 type switcher struct {
@@ -111,6 +119,7 @@ type switcher struct {
 	active         string
 	busy           atomic.Bool
 	checkingUpdate atomic.Bool
+	refreshing     atomic.Bool
 	updating       atomic.Bool
 	manualUpdate   string
 	status         string
@@ -179,7 +188,7 @@ func (s *switcher) account(uuid string) *Account {
 
 // tokenFor returns an access token for an account: from the app's live config
 // when it is signed in, otherwise from its saved profile.
-func (s *switcher) tokenFor(uuid, active string) (string, error) {
+func (s *switcher) tokenFor(ctx context.Context, uuid, active string) (string, error) {
 	path := filepath.Join(s.profileDir(uuid), "config.json")
 	if uuid == active {
 		path = s.app().configPath()
@@ -188,7 +197,7 @@ func (s *switcher) tokenFor(uuid, active string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	return accessToken(cache, uuid)
+	return accessToken(ctx, cache, uuid)
 }
 
 // refresh notices sign-ins, keeps usage current and runs the auto switch.
@@ -198,14 +207,50 @@ func (s *switcher) refresh(ctx context.Context) {
 	}
 }
 
+// refreshNow clears backoffs and forces an immediate usage + profile check.
+func (s *switcher) refreshNow(ctx context.Context) {
+	if s.busy.Load() || !s.refreshing.CompareAndSwap(false, true) {
+		return
+	}
+	defer func() {
+		s.refreshing.Store(false)
+		s.onChange()
+	}()
+	if _, hasDeadline := ctx.Deadline(); !hasDeadline {
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithTimeout(ctx, 45*time.Second)
+		defer cancel()
+	}
+	s.mu.Lock()
+	clear(s.backoff)
+	clear(s.strikes)
+	s.mu.Unlock()
+	msg := tr("Refreshing usage…", "正在刷新用量…")
+	s.setStatus(msg)
+	what, do := s.checkWithOptions(ctx, true)
+	s.mu.Lock()
+	if s.status == msg {
+		s.status = ""
+	}
+	s.mu.Unlock()
+	s.onChange()
+	if do != nil {
+		s.run(what, do)
+	}
+}
+
 // check fetches the usage that is due and saves it. It never restarts Claude,
 // so -status can use it; the switch or import it finds due is returned instead.
 func (s *switcher) check(ctx context.Context) (string, func() error) {
+	return s.checkWithOptions(ctx, false)
+}
+
+func (s *switcher) checkWithOptions(ctx context.Context, force bool) (string, func() error) {
 	if s.busy.Load() {
 		return "", nil
 	}
 	active, err := s.app().activeAccount()
-	if err != nil {
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
 		log.Printf("read app config: %v", err)
 	}
 	_, exe := desktopProcesses()
@@ -215,14 +260,22 @@ func (s *switcher) check(ctx context.Context) (string, func() error) {
 	if exe != "" {
 		s.st.AppExe = exe
 	}
+	adding := !s.addingAt.IsZero()
+	if adding && active != "" {
+		// A sign-in landed during Add account (either brand new or re-authenticating
+		// a signed-out account); clear backoff so we verify it right away.
+		delete(s.backoff, active)
+		delete(s.strikes, active)
+	}
 	type job struct {
-		uuid string
-		new  bool
+		uuid        string
+		new         bool
+		needProfile bool
 	}
 	now := time.Now()
 	var jobs []job
-	if active != "" && s.account(active) == nil && now.After(s.backoff[active]) {
-		jobs = append(jobs, job{active, true})
+	if active != "" && s.account(active) == nil && (force || now.After(s.backoff[active])) {
+		jobs = append(jobs, job{uuid: active, new: true, needProfile: true})
 	}
 	for _, a := range s.st.Accounts {
 		every := idleEvery
@@ -232,20 +285,29 @@ func (s *switcher) check(ctx context.Context) (string, func() error) {
 				every = hotEvery
 			}
 		}
-		due := a.Usage == nil || now.Sub(a.Usage.CheckedAt) >= every-5*time.Second
-		if due && now.After(s.backoff[a.UUID]) {
-			jobs = append(jobs, job{a.UUID, false})
+		readding := adding && a.UUID == active
+		due := force || readding || a.Usage == nil || now.Sub(a.Usage.CheckedAt) >= every-5*time.Second
+		if due && (force || readding || now.After(s.backoff[a.UUID])) {
+			needProfile := force || readding || a.ProfileCheckedAt.IsZero() || now.Sub(a.ProfileCheckedAt) >= profileEvery
+			jobs = append(jobs, job{uuid: a.UUID, new: false, needProfile: needProfile})
 		}
 	}
 	s.mu.Unlock()
 
-	added := false
+	signedIn := false
 	for _, j := range jobs {
-		token, err := s.tokenFor(j.uuid, active)
+		token, err := s.tokenFor(ctx, j.uuid, active)
 		var p profile
+		gotProfile := false
 		var u *Usage
-		if err == nil && j.new {
-			p, err = fetchProfile(ctx, token)
+		if err == nil && j.needProfile {
+			if pf, perr := fetchProfile(ctx, token); perr == nil {
+				p, gotProfile = pf, true
+			} else if j.new {
+				err = perr
+			} else {
+				log.Printf("profile %s: %v", shortID(j.uuid), perr)
+			}
 		}
 		if err == nil {
 			u, err = fetchUsage(ctx, token)
@@ -263,16 +325,41 @@ func (s *switcher) check(ctx context.Context) (string, func() error) {
 		}
 		a := s.account(j.uuid)
 		if j.new && err == nil {
-			a = &Account{UUID: j.uuid, Org: p.Organization.UUID, Name: p.Account.DisplayName, Email: p.Account.Email, Plan: p.plan()}
+			a = &Account{
+				UUID:             j.uuid,
+				Org:              p.Organization.UUID,
+				Name:             p.Account.DisplayName,
+				Email:            p.Account.Email,
+				Plan:             p.plan(),
+				ProfileCheckedAt: time.Now(),
+			}
 			s.st.Accounts = append(s.st.Accounts, a)
-			added = true
+			signedIn = true
 			log.Printf("added account %s", a.label())
+		} else if a != nil && gotProfile {
+			if p.Organization.UUID != "" {
+				a.Org = p.Organization.UUID
+			}
+			if p.Account.DisplayName != "" {
+				a.Name = p.Account.DisplayName
+			}
+			if p.Account.Email != "" {
+				a.Email = p.Account.Email
+			}
+			if plan := p.plan(); plan != "" {
+				a.Plan = plan
+			}
+			a.ProfileCheckedAt = time.Now()
 		}
 		if a != nil {
 			switch {
 			case err == nil:
-				a.Usage, a.Problem = u, ""
+				a.Usage, a.Problem, a.TokenExpired = u, "", false
+				if adding && j.uuid == active {
+					signedIn = true
+				}
 			case errors.Is(err, errTokenExpired):
+				a.TokenExpired = true
 				wait := idleEvery
 				if j.uuid == active {
 					wait = activeEvery
@@ -280,7 +367,7 @@ func (s *switcher) check(ctx context.Context) (string, func() error) {
 				s.backoff[j.uuid] = time.Now().Add(wait)
 				log.Printf("usage %s: cached access token expired", a.label())
 			case errors.Is(err, errSignedOut):
-				a.Problem = signedOut
+				a.Problem, a.TokenExpired = signedOut, false
 			case limited != nil:
 				// Logged above; the last numbers stay until the next try.
 			default:
@@ -297,9 +384,9 @@ func (s *switcher) check(ctx context.Context) (string, func() error) {
 
 	lastChat := lastChatWrite(s.app().sessionsDir())
 	s.mu.Lock()
-	adding := !s.addingAt.IsZero()
-	if added && adding {
-		s.addingAt = time.Time{}
+	adding = !s.addingAt.IsZero()
+	if signedIn && adding {
+		s.addingAt, s.status = time.Time{}, ""
 	} else if adding && time.Since(s.addingAt) > 15*time.Minute {
 		s.addingAt, s.status = time.Time{}, ""
 	}
@@ -309,8 +396,8 @@ func (s *switcher) check(ctx context.Context) (string, func() error) {
 	s.onChange()
 
 	switch {
-	case added && adding:
-		// A fresh sign-in: restart once so the chats of the other accounts show up.
+	case signedIn && adding:
+		// A fresh sign-in (new or re-added): restart once so the chats of the other accounts show up.
 		return tr("Importing chats", "导入聊天"), s.importChats
 	case target != nil:
 		return tr("Auto switch", "自动切换"), func() error { return s.switchTo(target.UUID, cause) }
@@ -383,10 +470,13 @@ func rateLimitBackoff(strikes int, serverWait time.Duration) time.Duration {
 	return min(activeEvery<<shift, maxBackoff)
 }
 
-// drain waits until any running switch or import finishes and holds the busy
-// lock so no new operation begins before the process exits.
+// drain waits until any running switch, import, or update finishes and holds
+// the busy lock so no new operation begins before the process exits.
 func (s *switcher) drain() {
 	for !s.busy.CompareAndSwap(false, true) {
+		time.Sleep(200 * time.Millisecond)
+	}
+	for s.updating.Load() {
 		time.Sleep(200 * time.Millisecond)
 	}
 }
@@ -586,28 +676,107 @@ func (s *switcher) importProjects(a *Account) {
 	log.Printf("%d projects imported into %s", n, a.label())
 }
 
-func (s *switcher) setAuto(on bool) {
+// findAccount locates a saved account by UUID (exact or prefix), email, alias,
+// display name, or formatted label.
+func (s *switcher) findAccount(query string) (*Account, error) {
+	q := strings.TrimSpace(query)
+	if q == "" {
+		return nil, errors.New("empty account query")
+	}
 	s.mu.Lock()
-	s.st.AutoSwitch = on
-	s.saveState()
-	s.mu.Unlock()
-	s.onChange()
+	defer s.mu.Unlock()
+	var matches []*Account
+	for _, a := range s.st.Accounts {
+		if strings.EqualFold(a.UUID, q) ||
+			strings.EqualFold(a.Email, q) ||
+			(a.Alias != "" && strings.EqualFold(a.Alias, q)) ||
+			strings.EqualFold(a.Name, q) ||
+			strings.EqualFold(a.label(), q) {
+			cp := *a
+			return &cp, nil
+		}
+		if strings.HasPrefix(strings.ToLower(a.UUID), strings.ToLower(q)) ||
+			strings.Contains(strings.ToLower(a.Email), strings.ToLower(q)) ||
+			strings.Contains(strings.ToLower(a.label()), strings.ToLower(q)) {
+			cp := *a
+			matches = append(matches, &cp)
+		}
+	}
+	switch len(matches) {
+	case 0:
+		return nil, fmt.Errorf("no account matching %q", query)
+	case 1:
+		return matches[0], nil
+	default:
+		var labels []string
+		for _, m := range matches {
+			labels = append(labels, m.label())
+		}
+		return nil, fmt.Errorf("multiple accounts match %q: %s", query, strings.Join(labels, ", "))
+	}
 }
 
-func (s *switcher) setSpendWeekly(on bool) {
+// removeAccount deletes a saved account's profile and removes it from state.
+func (s *switcher) removeAccount(uuid string) bool {
 	s.mu.Lock()
-	s.st.SpendWeekly = on
-	s.saveState()
-	s.mu.Unlock()
-	s.onChange()
+	defer s.mu.Unlock()
+	return s.removeAccountLocked(uuid)
 }
 
-func (s *switcher) setThreshold(t float64) {
+func (s *switcher) removeAccountLocked(uuid string) bool {
+	for i, a := range s.st.Accounts {
+		if a.UUID != uuid {
+			continue
+		}
+		s.st.Accounts = append(s.st.Accounts[:i], s.st.Accounts[i+1:]...)
+		delete(s.backoff, uuid)
+		delete(s.strikes, uuid)
+		if s.st.Spending == uuid {
+			s.st.Spending, s.st.SpendUntil = "", time.Time{}
+		}
+		if err := os.RemoveAll(s.profileDir(uuid)); err != nil {
+			log.Printf("remove profile %s: %v", shortID(uuid), err)
+		}
+		log.Printf("removed account %s", a.label())
+		return true
+	}
+	return false
+}
+
+// applySettings saves user-edited settings from the Settings dialog.
+func (s *switcher) applySettings(res settingsResult) bool {
 	s.mu.Lock()
-	s.st.Threshold = t
+	s.st.AutoSwitch = res.AutoSwitch
+	s.st.SpendWeekly = res.SpendWeekly
+	if res.Threshold >= 1 && res.Threshold <= 99 {
+		s.st.Threshold = res.Threshold
+	}
+	langChanged := false
+	newLang := res.Language
+	if newLang != "" && languageFor(newLang) == "" {
+		newLang = ""
+	}
+	if s.st.Language != newLang {
+		s.st.Language = newLang
+		langChanged = true
+	}
+	for uuid, alias := range res.Aliases {
+		if a := s.account(uuid); a != nil {
+			a.Alias = strings.TrimSpace(alias)
+		}
+	}
+	for _, uuid := range res.Removed {
+		if uuid != s.active {
+			s.removeAccountLocked(uuid)
+		}
+	}
 	s.saveState()
 	s.mu.Unlock()
+	if langChanged {
+		language = chooseLanguage(newLang, systemLanguages())
+	}
 	s.onChange()
+	return langChanged
 }
 
 // snapshot is a copy of what the menu shows.
@@ -620,6 +789,7 @@ type snapshot struct {
 	Status         string
 	Note           string
 	Busy           bool
+	Refreshing     bool
 	Updating       bool
 	CheckingUpdate bool
 	// Update is a version newer than this one, empty while there is none.
@@ -637,6 +807,7 @@ func (s *switcher) snapshot() snapshot {
 		Status:         s.status,
 		Note:           s.autoNote(time.Now()),
 		Busy:           s.busy.Load(),
+		Refreshing:     s.refreshing.Load(),
 		Updating:       s.updating.Load(),
 		CheckingUpdate: s.checkingUpdate.Load(),
 	}

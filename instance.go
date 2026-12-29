@@ -10,19 +10,22 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"time"
 )
 
-// Only one switcher may run. It holds instancePort; a second start says hello
-// with its version and a per-user secret stored in the data directory. The
-// running one quits when the newcomer is newer and carries the matching secret
-// (when one is set), so starting a new version replaces the old one.
+// Only one switcher per user may run. On Unix it listens on a private Unix
+// domain socket in the data directory; on Windows it listens on loopback and
+// records its address in instance.addr (falling back to the legacy fixed port
+// so upgrades from v0.5.0 and earlier still replace the running process).
 const instancePort = "127.0.0.1:47823"
 
 const (
 	helloPrefix        = "claude-account-switcher "
 	instanceSecretFile = "instance.secret"
+	instanceAddrFile   = "instance.addr"
+	instanceSockFile   = "instance.sock"
 )
 
 func writeInstanceSecret(dir string) string {
@@ -34,7 +37,9 @@ func writeInstanceSecret(dir string) string {
 	secret := hex.EncodeToString(raw[:])
 	if err := writeFileAtomic(filepath.Join(dir, instanceSecretFile), []byte(secret)); err != nil {
 		log.Printf("write instance secret: %v", err)
-		return ""
+		// Keep the in-memory secret so serveInstance fails closed instead of
+		// accepting unauthenticated quit requests.
+		return secret
 	}
 	return secret
 }
@@ -53,43 +58,168 @@ func readInstanceSecret(dir string) string {
 func removeInstanceSecret(dir string) {
 	if dir != "" {
 		_ = os.Remove(filepath.Join(dir, instanceSecretFile))
+		_ = os.Remove(filepath.Join(dir, instanceAddrFile))
+		if runtime.GOOS != "windows" {
+			_ = os.Remove(filepath.Join(dir, instanceSockFile))
+		}
 	}
 }
 
-// lockInstance takes the single-instance port, taking it over from an older
-// switcher that is running. It fails when a switcher of this version or a
-// newer one is running.
-func lockInstance(addr, dir string) (net.Listener, bool) {
-	if l, err := net.Listen("tcp", addr); err == nil {
-		return l, true
+func readInstanceAddr(dir string) string {
+	if dir == "" {
+		return ""
 	}
-	switch hello(addr, version, readInstanceSecret(dir)) {
-	case "quit":
-		log.Print("an older switcher is running, it is quitting")
-	case "stay":
-		log.Print("already running")
-		return nil, false
-	default:
-		// Versions before 0.3.3 hold the port without answering. Ending another
-		// process looks like malware to Windows Defender, so the user quits it.
-		log.Print("a switcher from before 0.3.3 is running")
-		askToQuitOld()
-		return nil, false
+	data, err := os.ReadFile(filepath.Join(dir, instanceAddrFile))
+	if err != nil {
+		return ""
 	}
-	// The old switcher finishes a running switch before it quits.
-	for deadline := time.Now().Add(time.Minute); time.Now().Before(deadline); time.Sleep(200 * time.Millisecond) {
-		if l, err := net.Listen("tcp", addr); err == nil {
+	return strings.TrimSpace(string(data))
+}
+
+func writeInstanceAddr(dir, addr string) {
+	if dir == "" || addr == "" {
+		return
+	}
+	if err := writeFileAtomic(filepath.Join(dir, instanceAddrFile), []byte(addr)); err != nil {
+		log.Printf("write instance addr: %v", err)
+	}
+}
+
+// lockInstance takes the single-instance lock for this user, taking over from
+// an older switcher that is running (including legacy v0.5.0 on instancePort).
+// It fails when a switcher of this version or a newer one is already running.
+func lockInstance(legacyAddr, dir string) (net.Listener, bool) {
+	secret := readInstanceSecret(dir)
+
+	// 1. On Unix, prefer a private per-user Unix domain socket in dir.
+	if runtime.GOOS != "windows" && dir != "" {
+		sock := filepath.Join(dir, instanceSockFile)
+		if _, err := os.Stat(sock); err == nil {
+			switch helloNetwork("unix", sock, version, secret) {
+			case "quit":
+				log.Print("an older switcher is running, it is quitting")
+				waitForShutdown("unix", sock)
+			case "stay":
+				log.Print("already running")
+				return nil, false
+			default:
+				// Stale socket left after a crash.
+				_ = os.Remove(sock)
+			}
+		}
+		// Seamless upgrade from v0.5.0 or earlier that still held legacyAddr.
+		if !replaceLegacyInstance(legacyAddr, secret) {
+			return nil, false
+		}
+		l, err := net.Listen("unix", sock)
+		if err == nil {
+			_ = os.Chmod(sock, 0o600)
 			return l, true
 		}
+		log.Printf("unix instance socket %s: %v (falling back to tcp)", sock, err)
 	}
-	log.Print("the running switcher did not quit")
-	return nil, false
+
+	// 2. Check our per-user recorded TCP address (Windows or Unix fallback).
+	if saved := readInstanceAddr(dir); saved != "" && saved != legacyAddr {
+		switch hello(saved, version, secret) {
+		case "quit":
+			log.Print("an older switcher is running, it is quitting")
+			waitForShutdown("tcp", saved)
+		case "stay":
+			log.Print("already running")
+			return nil, false
+		}
+	}
+
+	// 3. Try taking legacyAddr directly (or replacing an older switcher on it).
+	if l, err := net.Listen("tcp", legacyAddr); err == nil {
+		writeInstanceAddr(dir, l.Addr().String())
+		return l, true
+	}
+	if !replaceLegacyInstance(legacyAddr, secret) {
+		return nil, false
+	}
+	if l, err := net.Listen("tcp", legacyAddr); err == nil {
+		writeInstanceAddr(dir, l.Addr().String())
+		return l, true
+	}
+	// If legacyAddr is occupied by another app or another OS user, bind an
+	// ephemeral loopback port recorded in this user's private data directory.
+	l, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		log.Printf("listen instance port: %v", err)
+		return nil, false
+	}
+	writeInstanceAddr(dir, l.Addr().String())
+	return l, true
+}
+
+func replaceLegacyInstance(legacyAddr, secret string) bool {
+	if legacyAddr == "" {
+		return true
+	}
+	switch hello(legacyAddr, version, secret) {
+	case "quit":
+		log.Print("an older switcher is running, it is quitting")
+		for deadline := time.Now().Add(time.Minute); time.Now().Before(deadline); time.Sleep(200 * time.Millisecond) {
+			if l, err := net.Listen("tcp", legacyAddr); err == nil {
+				_ = l.Close()
+				return true
+			}
+		}
+		log.Print("the running switcher did not quit")
+		return false
+	case "stay":
+		// If we had no secret or it matched, another same/newer switcher of
+		// ours is running on the legacy port.
+		if secret != "" {
+			log.Print("already running")
+			return false
+		}
+		// Another user's instance or pre-secret instance may hold the port;
+		// only block if we're on Windows without a separate per-user socket.
+		if runtime.GOOS == "windows" {
+			log.Print("already running")
+			return false
+		}
+		return true
+	default:
+		// If nothing answered on TCP, either nothing is listening or a very old
+		// (<0.3.3) switcher is holding the port. Distinguish by checking if TCP
+		// actually connects.
+		if conn, err := net.DialTimeout("tcp", legacyAddr, 500*time.Millisecond); err == nil {
+			_ = conn.Close()
+			log.Print("a switcher from before 0.3.3 or another service is holding the legacy port")
+			if runtime.GOOS == "windows" {
+				askToQuitOld()
+			}
+			return false
+		}
+		return true
+	}
+}
+
+func waitForShutdown(network, addr string) {
+	for deadline := time.Now().Add(time.Minute); time.Now().Before(deadline); time.Sleep(200 * time.Millisecond) {
+		conn, err := net.DialTimeout(network, addr, 500*time.Millisecond)
+		if err != nil {
+			if network == "unix" {
+				_ = os.Remove(addr)
+			}
+			return
+		}
+		_ = conn.Close()
+	}
 }
 
 // hello tells the switcher holding addr this version and optional secret, and
 // returns its answer, "quit" or "stay", or "" when it does not answer.
 func hello(addr, v, secret string) string {
-	conn, err := net.DialTimeout("tcp", addr, 2*time.Second)
+	return helloNetwork("tcp", addr, v, secret)
+}
+
+func helloNetwork(network, addr, v, secret string) string {
+	conn, err := net.DialTimeout(network, addr, 2*time.Second)
 	if err != nil {
 		return ""
 	}

@@ -1,0 +1,365 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="color-scheme" content="light dark">
+<title>Settings</title>
+<style>
+  :root {
+    --bg: #faf9f5;
+    --card: #ffffff;
+    --line: #e7e5dc;
+    --text: #1f1e1d;
+    --muted: #73726c;
+    --accent: #c96442;
+    --accent-hover: #b4583a;
+    --on-accent: #ffffff;
+    --red: #ff3b30;
+    --shadow: 0 1px 2px rgba(31, 30, 29, 0.04);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #262624;
+      --card: #30302e;
+      --line: #42413d;
+      --text: #f5f4ef;
+      --muted: #a6a39a;
+      --accent: #d97757;
+      --accent-hover: #e48b6e;
+      --on-accent: #1f1e1d;
+      --shadow: none;
+    }
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: var(--bg); color: var(--text); }
+  body {
+    font: 13.5px/1.45 "Segoe UI Variable Text", "Segoe UI", "Microsoft YaHei UI", -apple-system, BlinkMacSystemFont, "PingFang SC", system-ui, sans-serif;
+    -webkit-font-smoothing: antialiased;
+    user-select: none;
+    -webkit-user-select: none;
+    overflow: hidden;
+    cursor: default;
+  }
+  main { padding: 20px 22px 18px; animation: in 160ms ease-out both; }
+
+  header { display: flex; gap: 12px; align-items: center; margin-bottom: 14px; }
+  .mark {
+    flex: none; width: 38px; height: 38px; border-radius: 10px;
+    display: grid; place-items: center;
+    background: var(--card); border: 1px solid var(--line); box-shadow: var(--shadow);
+  }
+  h1 { margin: 0; font-size: 16px; font-weight: 600; letter-spacing: -0.01em; }
+  header p { margin: 1px 0 0; color: var(--muted); font-size: 12px; }
+
+  .section {
+    background: var(--card); border: 1px solid var(--line); border-radius: 11px;
+    padding: 12px 14px; box-shadow: var(--shadow); margin-bottom: 10px;
+  }
+  .section-title {
+    font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em;
+    color: var(--muted); margin: 0 0 8px;
+  }
+
+  .toggle {
+    display: flex; align-items: flex-start; gap: 10px; cursor: pointer; padding: 4px 0;
+  }
+  .toggle input { margin-top: 2px; accent-color: var(--accent); cursor: pointer; }
+  .toggle b { display: block; font-size: 13px; font-weight: 600; }
+  .toggle small { display: block; font-size: 12px; color: var(--muted); }
+
+  .threshold-row {
+    margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--line);
+  }
+  .threshold-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+  .threshold-input { display: flex; align-items: baseline; gap: 2px; }
+  .threshold-input input {
+    width: 3ch; padding: 2px 4px; border: 1px solid var(--line); border-radius: 6px;
+    background: var(--bg); color: var(--text); text-align: center;
+    font: inherit; font-weight: 600; font-variant-numeric: tabular-nums;
+    user-select: text; -webkit-user-select: text;
+  }
+  .threshold-input input:focus { outline: none; border-color: var(--accent); }
+  .threshold-input.bad input { border-color: var(--red); }
+  input[type=range] { display: block; width: 100%; margin: 8px 0 6px; accent-color: var(--accent); cursor: pointer; }
+  .presets { display: flex; gap: 6px; }
+  .chip {
+    flex: 1; height: 26px; border-radius: 7px; cursor: pointer;
+    font: inherit; font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums;
+    background: transparent; color: var(--muted); border: 1px solid var(--line);
+  }
+  .chip.on { color: var(--accent); border-color: color-mix(in srgb, var(--accent) 55%, var(--line)); background: color-mix(in srgb, var(--accent) 7%, var(--card)); }
+  .hint { margin: 6px 0 0; font-size: 11.5px; color: var(--muted); }
+  .hint.bad { color: var(--red); }
+
+  .row-between { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+  select {
+    height: 30px; padding: 0 8px; border-radius: 7px; border: 1px solid var(--line);
+    background: var(--bg); color: var(--text); font: inherit; font-size: 13px;
+  }
+
+  .accounts { display: grid; gap: 6px; max-height: 170px; overflow-y: auto; }
+  .acct {
+    display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; align-items: center;
+    padding: 6px 8px; border-radius: 8px; background: var(--bg); border: 1px solid var(--line);
+  }
+  .acct.removed { opacity: 0.48; }
+  .acct-meta { font-size: 11.5px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 2px; }
+  .acct input[type=text] {
+    width: 100%; height: 26px; padding: 0 7px; border-radius: 6px;
+    border: 1px solid var(--line); background: var(--card); color: var(--text);
+    font: inherit; font-size: 12.5px; user-select: text; -webkit-user-select: text;
+  }
+  .acct input[type=text]:focus { outline: none; border-color: var(--accent); }
+  .btn-mini {
+    height: 26px; padding: 0 9px; border-radius: 6px; cursor: pointer;
+    font: inherit; font-size: 12px; font-weight: 600;
+    background: transparent; color: var(--muted); border: 1px solid var(--line);
+  }
+  .btn-mini:hover:not(:disabled) { color: var(--red); border-color: color-mix(in srgb, var(--red) 45%, var(--line)); }
+  .btn-mini:disabled { opacity: 0.45; cursor: default; }
+  .empty { font-size: 12.5px; color: var(--muted); margin: 2px 0; }
+
+  footer { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-top: 12px; }
+  .links { display: flex; gap: 10px; }
+  .link-btn {
+    border: 0; background: none; padding: 2px 0; font: inherit; font-size: 12px;
+    font-weight: 600; color: var(--accent); cursor: pointer;
+  }
+  .link-btn:hover { color: var(--accent-hover); }
+  .actions { display: flex; gap: 8px; }
+  button.btn {
+    height: 32px; padding: 0 15px; border-radius: 8px; cursor: pointer;
+    font: inherit; font-size: 13px; font-weight: 600;
+  }
+  .secondary { background: transparent; color: var(--text); border: 1px solid var(--line); }
+  .secondary:hover { background: var(--card); }
+  .primary { background: var(--accent); color: var(--on-accent); border: 1px solid var(--accent); }
+  .primary:hover { background: var(--accent-hover); border-color: var(--accent-hover); }
+  .primary:disabled { opacity: 0.45; cursor: default; }
+
+  @keyframes in { from { opacity: 0; transform: translateY(4px); } }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <div class="mark" aria-hidden="true">
+      <svg width="24" height="24" viewBox="0 0 128 128">
+        <rect x="4" y="4" width="120" height="120" rx="26" fill="#1A1B22" stroke="#323544" stroke-width="4"/>
+        <g transform="translate(64 64)">
+          <circle r="39.6" fill="none" stroke="#3C3F4E" stroke-width="15"/>
+          <circle id="ring" r="39.6" fill="none" stroke="#34C759" stroke-width="15" pathLength="100" stroke-dasharray="96 100" transform="rotate(-90)"/>
+          <rect x="-18.4" y="-12.8" width="28.8" height="8.8" rx="4.4" fill="#F5F5F7"/>
+          <rect x="-10.4" y="4.0" width="28.8" height="8.8" rx="4.4" fill="#D97757"/>
+        </g>
+      </svg>
+    </div>
+    <div>
+      <h1 data-zh="设置" data-uk="Налаштування">Settings</h1>
+      <p id="sub"></p>
+    </div>
+  </header>
+
+  <section class="section">
+    <div class="section-title" data-zh="自动切换" data-uk="Автоперемикання">Auto-switch</div>
+    <label class="toggle">
+      <input id="autoSwitch" type="checkbox">
+      <span>
+        <b data-zh="额度快用完时自动切换" data-uk="Автоматично перемикати біля ліміту">Auto-switch when nearly full</b>
+        <small data-zh="当前账号达到阈值时，切到剩余额度最多的账号" data-uk="Перемикає на акаунт із найбільшим запасом після досягнення порогу">Move to the roomiest account once the active one reaches the threshold</small>
+      </span>
+    </label>
+    <label class="toggle">
+      <input id="spendWeekly" type="checkbox">
+      <span>
+        <b data-zh="优先用掉即将重置的周额度" data-uk="Використовувати тижневий ліміт перед скиданням">Spend expiring weekly limit</b>
+        <small data-zh="在空闲时切到 24 小时内重置且周用量不超过 50% 的账号" data-uk="У простоях перемикає на акаунт, тиждень якого скидається за ≤24 год">When idle, switch to an account resetting within 24h with ≤50% weekly used</small>
+      </span>
+    </label>
+
+    <div class="threshold-row">
+      <div class="threshold-top">
+        <span data-zh="切换阈值" data-uk="Поріг перемикання">Switch threshold</span>
+        <span class="threshold-input" id="tWrap">
+          <input id="num" type="text" inputmode="numeric" maxlength="2" autocomplete="off" spellcheck="false">
+          <span>%</span>
+        </span>
+      </div>
+      <input id="slider" type="range" min="1" max="99" step="1">
+      <div class="presets" id="presets"></div>
+      <p class="hint" id="hint"></p>
+    </div>
+  </section>
+
+  <section class="section">
+    <div class="row-between">
+      <div class="section-title" style="margin:0" data-zh="界面语言" data-uk="Мова інтерфейсу">Language</div>
+      <select id="langSelect">
+        <option value="" data-zh="跟随系统" data-uk="Системна">System default</option>
+        <option value="en">English</option>
+        <option value="zh-CN">简体中文</option>
+        <option value="uk">Українська</option>
+      </select>
+    </div>
+  </section>
+
+  <section class="section">
+    <div class="section-title" data-zh="已保存账号（别名与移除）" data-uk="Збережені акаунти (назви та видалення)">Saved accounts (aliases &amp; removal)</div>
+    <div class="accounts" id="accounts"></div>
+  </section>
+
+  <footer>
+    <div class="links">
+      <button class="link-btn" id="openData" type="button" data-zh="数据目录" data-uk="Папка даних">Data folder</button>
+      <button class="link-btn" id="openLog" type="button" data-zh="查看日志" data-uk="Відкрити лог">View log</button>
+    </div>
+    <div class="actions">
+      <button class="btn secondary" id="cancel" type="button" data-zh="取消" data-uk="Скасувати">Cancel</button>
+      <button class="btn primary" id="save" type="button" data-zh="保存" data-uk="Зберегти">Save</button>
+    </div>
+  </footer>
+</main>
+
+<script>
+const data = /*DATA*/{"autoSwitch":false,"spendWeekly":false,"threshold":96,"presets":[90,94,96,98],"headroom":10,"language":"","lang":"en","accounts":[],"version":"0.8.0"};
+const $ = id => document.getElementById(id);
+const lang = data.lang === "zh-CN" || data.lang === "uk" ? data.lang : "en";
+const t = (en, cn, uk) => (lang === "zh-CN" ? cn : lang === "uk" ? uk : en);
+if (lang !== "en") {
+  document.documentElement.lang = lang;
+  const attr = lang === "zh-CN" ? "zh" : "uk";
+  document.querySelectorAll(`[data-${attr}]`).forEach(el => { el.textContent = el.dataset[attr]; });
+}
+const send = (name, arg) => (typeof window[name] === "function" ? window[name](arg) : console.log(name, arg));
+
+$("sub").textContent = `Claude Switch v${data.version || ""}`;
+$("autoSwitch").checked = !!data.autoSwitch;
+$("spendWeekly").checked = !!data.spendWeekly;
+$("langSelect").value = data.language || "";
+
+const num = $("num"), slider = $("slider");
+const chips = (data.presets || [90, 94, 96, 98]).map(p => {
+  const chip = document.createElement("button");
+  chip.className = "chip";
+  chip.type = "button";
+  chip.textContent = p + "%";
+  chip.addEventListener("click", () => { num.value = p; updateThreshold(); });
+  $("presets").append(chip);
+  return chip;
+});
+
+function currentThreshold() {
+  const s = num.value.trim();
+  if (!/^\d{1,2}$/.test(s)) return null;
+  const v = Number(s);
+  return v >= 1 && v <= 99 ? v : null;
+}
+
+function updateThreshold() {
+  const v = currentThreshold();
+  $("tWrap").classList.toggle("bad", v === null);
+  $("hint").classList.toggle("bad", v === null);
+  $("save").disabled = v === null;
+  chips.forEach((c, i) => c.classList.toggle("on", (data.presets || [])[i] === v));
+  if (v === null) {
+    $("hint").textContent = t("Enter a whole number from 1 to 99.", "请输入 1 到 99 之间的整数。", "Введіть ціле число від 1 до 99.");
+    return;
+  }
+  slider.value = v;
+  $("ring").setAttribute("stroke-dasharray", `${v} 100`);
+  const room = v - (data.headroom || 10);
+  $("hint").textContent = room > 0
+    ? t(`Switches only to accounts below ${room}%.`, `仅切换到用量低于 ${room}% 的账号。`, `Перемикає лише на акаунти з використанням нижче ${room}%.`)
+    : t(`No account can be ${data.headroom || 10} points below this.`, `没有账号能比该值低 ${data.headroom || 10} 个百分点。`, `Жоден акаунт не може мати запас у ${data.headroom || 10}%.`);
+}
+
+num.addEventListener("input", () => { num.value = num.value.replace(/\D/g, ""); updateThreshold(); });
+slider.addEventListener("input", () => { num.value = slider.value; updateThreshold(); });
+num.value = Math.round(data.threshold || 96);
+updateThreshold();
+
+const removed = new Set();
+const aliasInputs = new Map();
+const acctsEl = $("accounts");
+if (!data.accounts || data.accounts.length === 0) {
+  const p = document.createElement("p");
+  p.className = "empty";
+  p.textContent = t("No saved accounts yet.", "暂无已保存账号。", "Збережених акаунтів ще немає.");
+  acctsEl.append(p);
+} else {
+  data.accounts.forEach(a => {
+    const row = document.createElement("div");
+    row.className = "acct";
+    const left = document.createElement("div");
+    const inp = document.createElement("input");
+    inp.type = "text";
+    inp.value = a.alias || "";
+    inp.placeholder = a.name || a.email || a.uuid;
+    aliasInputs.set(a.uuid, inp);
+    const meta = document.createElement("div");
+    meta.className = "acct-meta";
+    const parts = [a.email || a.name];
+    if (a.plan) parts.push(a.plan);
+    if (a.active) parts.push(t("active", "当前", "активний"));
+    meta.textContent = parts.filter(Boolean).join(" · ");
+    left.append(inp, meta);
+
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "btn-mini";
+    btn.disabled = !!a.active;
+    const setBtnText = () => {
+      const isRem = removed.has(a.uuid);
+      row.classList.toggle("removed", isRem);
+      inp.disabled = isRem;
+      btn.textContent = a.active
+        ? t("Active", "使用中", "Активний")
+        : isRem
+          ? t("Undo", "撤销", "Повернути")
+          : t("Remove", "移除", "Видалити");
+    };
+    setBtnText();
+    btn.addEventListener("click", () => {
+      if (removed.has(a.uuid)) removed.delete(a.uuid);
+      else removed.add(a.uuid);
+      setBtnText();
+    });
+
+    row.append(left, btn);
+    acctsEl.append(row);
+  });
+}
+
+let done = false;
+function finish(payload) {
+  if (done) return;
+  done = true;
+  send("dialogDone", payload);
+}
+
+$("openData").addEventListener("click", () => finish({ action: "openData" }));
+$("openLog").addEventListener("click", () => finish({ action: "openLog" }));
+$("cancel").addEventListener("click", () => finish(null));
+$("save").addEventListener("click", () => {
+  const v = currentThreshold();
+  if (v === null) return;
+  const aliases = {};
+  aliasInputs.forEach((inp, uuid) => { aliases[uuid] = inp.value.trim(); });
+  finish({
+    autoSwitch: $("autoSwitch").checked,
+    spendWeekly: $("spendWeekly").checked,
+    threshold: v,
+    language: $("langSelect").value,
+    aliases,
+    removed: Array.from(removed),
+  });
+});
+
+document.addEventListener("keydown", e => {
+  if (e.key === "Escape") finish(null);
+});
+
+requestAnimationFrame(() => send("dialogFit", Math.ceil(document.querySelector("main").getBoundingClientRect().height)));
+</script>
+</body>
+</html>

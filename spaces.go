@@ -105,9 +105,22 @@ func syncSpaces(root, account, org, seenPath string) (int, error) {
 		}
 	}
 
-	ids := make([]string, 0, len(spaces))
+	// Keep the union of previously seen and current space IDs so a space
+	// deleted in this account stays deleted across all subsequent switches.
+	ids := make([]string, 0, len(seen[key])+len(spaces))
+	recorded := map[string]bool{}
+	for _, id := range seen[key] {
+		if id != "" && !recorded[id] {
+			recorded[id] = true
+			ids = append(ids, id)
+		}
+	}
 	for _, sp := range spaces {
-		ids = append(ids, spaceID(sp))
+		id := spaceID(sp)
+		if id != "" && !recorded[id] {
+			recorded[id] = true
+			ids = append(ids, id)
+		}
 	}
 	seen[key] = ids
 	return written, writeSeen(seenPath, seen)

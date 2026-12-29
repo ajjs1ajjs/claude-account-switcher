@@ -3,6 +3,7 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"os"
@@ -20,14 +21,15 @@ func claudeDesktop() desktop {
 	return desktop{dir: filepath.Join(home, ".config", "Claude")}
 }
 
-func desktopRunning() bool                 { return false }
-func desktopProcesses() ([]uint32, string) { return nil, "" }
-func quitDesktop() error                   { return nil }
-func startDesktop(string) error            { return errUnsupported }
-func shellOpen(string)                     {}
-func autostartEnabled() bool               { return false }
-func setAutostart(bool) error              { return errUnsupported }
-func decryptValue([]byte) ([]byte, error)  { return nil, errUnsupported }
+func desktopRunning() bool                                 { return false }
+func desktopProcesses() ([]uint32, string)                 { return nil, "" }
+func quitDesktop() error                                   { return nil }
+func startDesktop(string) error                            { return errUnsupported }
+func shellOpen(string)                                     {}
+func autostartEnabled() bool                               { return false }
+func setAutostart(bool) error                              { return errUnsupported }
+func decryptValue(context.Context, []byte) ([]byte, error) { return nil, errUnsupported }
+func updateAppBundle(string, string) error                 { return nil }
 
 func relaunchOutsideDesktop(string) bool { return false }
 func launch(string) error                { return errUnsupported }
@@ -40,8 +42,6 @@ func nativeResume(titles []string, _ time.Duration) []bool {
 	}
 	return keep
 }
-
-func nativeAskNumber(string, string, string) (string, bool) { return "", false }
 
 func showWebDialog(dialogWindow, string) (json.RawMessage, error) { return nil, errUnsupported }
 
