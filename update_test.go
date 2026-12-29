@@ -226,10 +226,11 @@ func TestClearStatusLaterDoesNotClobberNewerStatus(t *testing.T) {
 }
 
 func TestAppBundlePathAndPlistUpdate(t *testing.T) {
-	if got := appBundlePath("/Applications/Claude Switch.app/Contents/MacOS/claude-account-switcher"); got != "/Applications/Claude Switch.app" {
-		t.Fatalf("appBundlePath = %q, want /Applications/Claude Switch.app", got)
+	want := filepath.FromSlash("/Applications/Claude Switch.app")
+	if got := appBundlePath(filepath.FromSlash("/Applications/Claude Switch.app/Contents/MacOS/claude-account-switcher")); got != want {
+		t.Fatalf("appBundlePath = %q, want %q", got, want)
 	}
-	if got := appBundlePath("/usr/local/bin/claude-account-switcher"); got != "" {
+	if got := appBundlePath(filepath.FromSlash("/usr/local/bin/claude-account-switcher")); got != "" {
 		t.Fatalf("raw binary appBundlePath = %q, want empty", got)
 	}
 	plist := `<plist><dict>
